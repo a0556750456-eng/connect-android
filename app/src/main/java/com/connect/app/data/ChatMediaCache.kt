@@ -8,6 +8,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.time.Instant
 
 /**
  * Image-only local cache. It is private to the app, capped, and expires after 48 hours.
@@ -16,7 +17,7 @@ import java.security.MessageDigest
 class ChatMediaCache(context: Context) {
     private val directory = File(context.cacheDir, "connect_chat_cache/media")
 
-    suspend fun getImageFile(repository: ChatRepository, storagePath: String): File {
+    suspend fun getImageFile(repository: ChatRepository, storagePath: String, messageCreatedAt: String): File {
         val target = withContext(Dispatchers.IO) {
             cleanupExpiredAndEnforceLimit()
             File(directory, "${hash(storagePath)}.img").takeIf {
@@ -61,7 +62,9 @@ class ChatMediaCache(context: Context) {
                 check(temporary.length() > 0L) { "קובץ התמונה שהתקבל ריק" }
                 if (destination.exists()) destination.delete()
                 check(temporary.renameTo(destination)) { "לא ניתן לשמור את התמונה במכשיר" }
-                destination.setLastModified(System.currentTimeMillis())
+                val messageTime = runCatching { Instant.parse(messageCreatedAt).toEpochMilli() }
+                    .getOrDefault(System.currentTimeMillis())
+                destination.setLastModified(messageTime)
                 cleanupExpiredAndEnforceLimit()
                 destination
             } catch (error: Exception) {
