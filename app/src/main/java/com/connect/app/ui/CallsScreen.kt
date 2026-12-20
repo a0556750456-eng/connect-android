@@ -91,6 +91,15 @@ fun CallsScreen(
         }
     }
 
+    fun friendlyCallError(error: String?, fallback: String): String {
+        val detail = error.orEmpty()
+        return if (detail.contains("Unable to resolve host", ignoreCase = true) ||
+            detail.contains("UnknownHostException", ignoreCase = true) ||
+            detail.contains("No address associated with hostname", ignoreCase = true)
+        ) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב."
+        else fallback
+    }
+
     fun createEngine(call: CallSession) {
         engine = WebRtcCallEngine(context, call.mediaType == "video",
             object : WebRtcCallEngine.Listener {
@@ -98,7 +107,7 @@ fun CallsScreen(
                     scope.launch {
                         runCatching {
                             repository.sendSignal(call, type, buildJsonObject { put("sdp", JsonPrimitive(sdp)) })
-                        }.onFailure { message = it.message ?: "שליחת פרטי השיחה נכשלה" }
+                        }.onFailure { message = friendlyCallError(it.message, "שליחת פרטי השיחה נכשלה. נסה שוב.") }
                     }
                 }
                 override fun onLocalIceCandidate(candidate: IceCandidate) {
@@ -109,7 +118,7 @@ fun CallsScreen(
                                 put("sdpMLineIndex", JsonPrimitive(candidate.sdpMLineIndex))
                                 put("candidate", JsonPrimitive(candidate.sdp))
                             })
-                        }.onFailure { message = it.message ?: "שליחת נתוני החיבור נכשלה" }
+                        }.onFailure { message = friendlyCallError(it.message, "שליחת נתוני החיבור נכשלה. נסה שוב.") }
                     }
                 }
                 override fun onConnectionState(state: PeerConnection.IceConnectionState) {
@@ -124,7 +133,7 @@ fun CallsScreen(
                     }
                 }
                 override fun onRemoteVideoTrack(track: VideoTrack) { remoteReady = true }
-                override fun onError(error: String) { message = error.take(180) }
+                override fun onError(error: String) { message = friendlyCallError(error, "אירעה תקלה בחיבור השיחה. נסה שוב.") }
             })
     }
 
@@ -140,7 +149,7 @@ fun CallsScreen(
                 engine?.createOffer()
             } catch (e: Exception) {
                 closeCall()
-                message = e.message ?: "לא הצלחנו להתחיל את השיחה"
+                message = if (e.message.orEmpty().contains("Unable to resolve host", ignoreCase = true) || e.message.orEmpty().contains("UnknownHostException", ignoreCase = true)) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב." else "לא הצלחנו להתחיל את השיחה. נסה שוב."
             } finally { busy = false }
         }
     }
@@ -157,7 +166,7 @@ fun CallsScreen(
                 active = call
             } catch (e: Exception) {
                 closeCall()
-                message = e.message ?: "לא הצלחנו לענות לשיחה"
+                message = if (e.message.orEmpty().contains("Unable to resolve host", ignoreCase = true) || e.message.orEmpty().contains("UnknownHostException", ignoreCase = true)) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב." else "לא הצלחנו לענות לשיחה. נסה שוב."
             } finally { busy = false }
         }
     }
@@ -203,7 +212,7 @@ fun CallsScreen(
 
     LaunchedEffect(Unit) {
         runCatching { repository.observeIncomingCalls { incoming = it } }
-            .onFailure { message = it.message ?: "בדיקת שיחות נכנסות נכשלה" }
+            .onFailure { message = if (it.message.orEmpty().contains("Unable to resolve host", ignoreCase = true) || it.message.orEmpty().contains("UnknownHostException", ignoreCase = true)) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב." else "בדיקת שיחות נכנסות נכשלה. נסה לרענן." }
     }
 
     // A notification may open the app before the realtime list has refreshed.
@@ -220,15 +229,15 @@ fun CallsScreen(
                 incoming = (incoming.filterNot { it.id == call.id } + call)
             }
         }.onFailure {
-            message = it.message ?: "לא ניתן לטעון את השיחה מההתראה"
+            message = if (it.message.orEmpty().contains("Unable to resolve host", ignoreCase = true) || it.message.orEmpty().contains("UnknownHostException", ignoreCase = true)) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב." else "לא ניתן לטעון את השיחה מההתראה. נסה שוב."
         }
     }
 
 
     // Audible call feedback: ringtone for the receiver and ringback for the caller.
     val myUserId = repository.currentUserId().orEmpty()
-    DisposableEffect(incoming.isNotEmpty(), active?.id) {
-        if (incoming.isNotEmpty() && active == null) CallAudioFeedback.startIncoming(context)
+    DisposableEffect(incoming.isNotEmpty(), active?.id, busy) {
+        if (incoming.isNotEmpty() && active == null && !busy) CallAudioFeedback.startIncoming(context)
         else CallAudioFeedback.stopIncoming()
         onDispose { CallAudioFeedback.stopIncoming() }
     }
@@ -313,7 +322,7 @@ fun CallsScreen(
                     }
                 }
             }
-        }.onFailure { message = it.message ?: "החיבור לאותות השיחה נותק" }
+        }.onFailure { message = friendlyCallError(it.message, "החיבור לאותות השיחה נותק. נסה שוב.") }
     }
 
     DisposableEffect(engine, localRenderer, active?.mediaType) {
@@ -338,7 +347,7 @@ fun CallsScreen(
 
     // Show incoming calls immediately and prominently, not only in the call list.
     val prominentIncomingCall = incoming.firstOrNull()
-    if (visible && active == null && prominentIncomingCall != null) {
+    if (visible && !busy && active == null && prominentIncomingCall != null) {
         val caller = contacts.firstOrNull { it.id == prominentIncomingCall.callerId }
         AlertDialog(
             onDismissRequest = { },
