@@ -46,7 +46,7 @@ class PushMessagingService : FirebaseMessagingService() {
         val notificationId = requestCode
         val builder = NotificationCompat.Builder(
             this,
-            if (isCall) "connect_calls_v2" else "connect_messages"
+            if (isCall) "connect_calls_v3" else "connect_messages_v2"
         )
             .setSmallIcon(if (isCall) android.R.drawable.sym_call_incoming else android.R.drawable.sym_action_chat)
             .setContentTitle(title)
@@ -57,13 +57,14 @@ class PushMessagingService : FirebaseMessagingService() {
             .setOngoing(isCall)
             .setCategory(if (isCall) NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
 
         if (isCall) {
+            builder.setFullScreenIntent(pendingIntent, true)
             builder.addAction(
                 android.R.drawable.sym_action_call,
-                "פתיחת שיחה",
+                "מענה / פתיחת שיחה",
                 pendingIntent
             )
         }
