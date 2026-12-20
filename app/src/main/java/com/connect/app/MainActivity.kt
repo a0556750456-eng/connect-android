@@ -1,6 +1,13 @@
 package com.connect.app
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -107,6 +114,36 @@ private fun ConnectApp(
     val scope = rememberCoroutineScope()
     var signedInEmail by remember { mutableStateOf<String?>(null) }
     var checkingSession by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    var showNotificationPermissionDialog by remember { mutableStateOf(false) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { showNotificationPermissionDialog = false }
+
+    LaunchedEffect(signedInEmail) {
+        if (signedInEmail != null &&
+            Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            showNotificationPermissionDialog = true
+        }
+    }
+
+    if (showNotificationPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showNotificationPermissionDialog = false },
+            title = { Text("הפעלת התראות") },
+            text = { Text("כדי לקבל הודעות ושיחות גם כשהאפליקציה סגורה, צריך לאפשר ל-Connect להציג התראות.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }) { Text("אישור התראות") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNotificationPermissionDialog = false }) { Text("אחר כך") }
+            }
+        )
+    }
 
     LaunchedEffect(passwordRecoveryRequested) {
         if (passwordRecoveryRequested) checkingSession = true
