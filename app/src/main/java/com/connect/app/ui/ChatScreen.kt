@@ -201,8 +201,13 @@ fun ChatScreen(
                 val details = chatRepository.loadGroupDetails(conversationId)
                 groupTitleEdit = details.title
                 groupDescriptionEdit = details.description
-                groupMembers = chatRepository.loadGroupMembers(conversationId)
-                groupInvites = chatRepository.loadGroupInvites(conversationId)
+                val loadedMembers = chatRepository.loadGroupMembers(conversationId)
+                groupMembers = loadedMembers
+                groupInvites = if (loadedMembers.any { it.userId == myUserId && (it.role == "owner" || it.role == "admin") }) {
+                    chatRepository.loadGroupInvites(conversationId)
+                } else {
+                    emptyList()
+                }
                 newGroupInviteLink = null
                 groupContacts = PeopleRepository().contacts()
                 selectedNewMembers = emptySet()
