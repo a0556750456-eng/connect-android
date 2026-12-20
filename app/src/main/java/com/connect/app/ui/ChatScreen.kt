@@ -1,5 +1,11 @@
 package com.connect.app.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,12 +47,14 @@ fun ChatScreen(
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val listState = rememberLazyListState()
     val myUserId = remember { runCatching { chatRepository.currentUserId() }.getOrDefault("") }
     var messages by remember(conversationId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by remember(conversationId) { mutableStateOf("") }
     var loading by remember(conversationId) { mutableStateOf(true) }
     var sending by remember { mutableStateOf(false) }
+    var uploading by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var otherMemberLastReadAt by remember(conversationId) { mutableStateOf<String?>(null) }
 
@@ -61,6 +69,34 @@ fun ChatScreen(
                 errorText = error.message ?: "לא הצלחנו לטעון את ההודעות"
             } finally {
                 loading = false
+            }
+        }
+    }
+
+
+    val attachmentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                uploading = true
+                try {
+                    val name = context.contentResolver.query(
+                        uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                    )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                        ?: "קובץ מצורף"
+                    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("לא ניתן לקרוא את הקובץ")
+                    require(bytes.size <= 20 * 1024 * 1024) { "גודל הקובץ המרבי הוא 20MB" }
+                    chatRepository.uploadAttachment(conversationId, name, mime, bytes)
+                    messages = chatRepository.loadMessages(conversationId)
+                    errorText = null
+                } catch (error: Exception) {
+                    errorText = error.message ?: "העלאת הקובץ נכשלה"
+                } finally {
+                    uploading = false
+                }
             }
         }
     }
@@ -131,7 +167,24 @@ fun ChatScreen(
                                 shape = MaterialTheme.shapes.large
                             ) {
                                 Column(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 9.dp)) {
-                                    Text(message.body, color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (message.mediaPath != null) {
+                                        Text(
+                                            (if (message.messageType == "image") "תמונה: " else "קובץ: ") + message.body,
+                                            color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        TextButton(onClick = {
+                                            scope.launch {
+                                                try {
+                                                    val url = chatRepository.createAttachmentUrl(message.mediaPath)
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                } catch (error: Exception) {
+                                                    errorText = error.message ?: "לא ניתן לפתוח את הקובץ"
+                                                }
+                                            }
+                                        }) { Text("פתיחת קובץ") }
+                                    } else {
+                                        Text(message.body, color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             message.createdAt.take(16).replace("T", " "),
@@ -164,6 +217,9 @@ fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                TextButton(enabled = !uploading && !sending, onClick = { attachmentPicker.launch(arrayOf("*/*")) }) {
+                    Text(if (uploading) "מעלה..." else "קובץ")
+                }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it.take(4000) },
