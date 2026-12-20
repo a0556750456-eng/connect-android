@@ -520,6 +520,9 @@ fun ChatScreen(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val myGroupRole = groupMembers.firstOrNull { it.userId == myUserId }?.role
+                    val canManageGroup = myGroupRole == "owner" || myGroupRole == "admin"
+                    if (canManageGroup) {
                     OutlinedTextField(value = groupTitleEdit, onValueChange = { groupTitleEdit = it.take(60) },
                         modifier = Modifier.fillMaxWidth(), label = { Text("שם הקבוצה") }, singleLine = true)
                     OutlinedTextField(value = groupDescriptionEdit, onValueChange = { groupDescriptionEdit = it.take(250) },
@@ -536,6 +539,7 @@ fun ChatScreen(
                             } finally { groupBusy = false }
                         }
                     }) { Text("שמירת פרטים") }
+                    }
 
                     Text("משתתפים (${groupMembers.size}/50)", fontWeight = FontWeight.SemiBold)
                     groupMembers.forEach { member ->
@@ -561,7 +565,8 @@ fun ChatScreen(
                                         } finally { groupBusy = false }
                                     }
                                 }) { Text("יציאה") }
-                            } else if (member.userId != myUserId && member.role != "owner") {
+                            } else if (member.userId != myUserId && member.role != "owner" &&
+                                (myGroupRole == "owner" || (myGroupRole == "admin" && member.role == "member"))) {
                                 TextButton(enabled = !groupBusy, onClick = {
                                     scope.launch {
                                         groupBusy = true
@@ -593,7 +598,7 @@ fun ChatScreen(
                     }
                     val currentMemberIds = groupMembers.map { it.userId }.toSet()
                     val addableContacts = groupContacts.filter { it.id !in currentMemberIds }
-                    if (addableContacts.isNotEmpty()) {
+                    if (canManageGroup && addableContacts.isNotEmpty()) {
                         Text("הוספת אנשי קשר", fontWeight = FontWeight.SemiBold)
                         addableContacts.forEach { person ->
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
