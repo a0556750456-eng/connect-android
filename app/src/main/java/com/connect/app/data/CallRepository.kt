@@ -91,7 +91,7 @@ class CallRepository {
                 eq("status", "ringing")
                 gt("expires_at", Instant.now().toString())
             }
-            order("created_at")
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
             limit(10)
         }.decodeList<CallSession>()
 
@@ -154,7 +154,7 @@ class CallRepository {
                 eq("call_id", callId)
                 eq("recipient_id", currentUserId)
             }
-            order("created_at")
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
             limit(300)
         }.decodeList<CallSignal>()
 
