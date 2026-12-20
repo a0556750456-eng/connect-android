@@ -44,11 +44,12 @@ fun PlaceholderSectionScreen(
                 if (Build.VERSION.SDK_INT >= 33) data = Uri.fromParts("package", context.packageName, null)
             }
             "מצב בהיר או כהה", "גודל טקסט" -> Intent(Settings.ACTION_DISPLAY_SETTINGS)
-            "שימוש באחסון", "מדיה בשיחות", "מידע על Connect" ->
+            "שימוש באחסון", "אחסון האפליקציה", "ניהול קבצי Connect", "מידע על Connect", "הרשאות מצלמה ומיקרופון" ->
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                     data = Uri.fromParts("package", context.packageName, null)
                 }
-            "שימוש בנתונים", "הורדת מדיה" -> Intent(Settings.ACTION_DATA_USAGE_SETTINGS)
+            "שימוש בנתונים" -> Intent(Settings.ACTION_DATA_USAGE_SETTINGS)
+            "הגדרות סוללה לשיחות" -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             "התראות שיחות", "הגדרות שיחה" ->
                 Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
                     putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -76,7 +77,7 @@ fun PlaceholderSectionScreen(
 
     fun isActionAvailable(section: String): Boolean = section in setOf(
         "שפת האפליקציה", "מצב בהיר או כהה", "גודל טקסט", "שימוש באחסון",
-        "מדיה בשיחות", "מידע על Connect", "שימוש בנתונים", "הורדת מדיה",
+        "אחסון האפליקציה", "ניהול קבצי Connect", "מידע על Connect", "הרשאות מצלמה ומיקרופון", "שימוש בנתונים", "הגדרות סוללה לשיחות",
         "התראות שיחות", "הגדרות שיחה", "דיווח על בעיה"
     )
 
