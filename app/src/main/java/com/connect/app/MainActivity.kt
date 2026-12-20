@@ -242,5 +242,5 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
 
 @Composable
 private fun SignedInHome(email: String, onSignOut: () -> Unit) {
-    ProfileContactsScreen(email = email, onSignOut = onSignOut)
+    com.connect.app.ui.PeopleScreen(onSignOut = onSignOut)
 }
