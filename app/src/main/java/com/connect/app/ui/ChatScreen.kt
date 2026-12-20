@@ -64,6 +64,16 @@ fun ChatScreen(
 
     LaunchedEffect(conversationId) {
         refreshMessages()
+        launch {
+            try {
+                chatRepository.observeNewMessages(conversationId) {
+                    messages = chatRepository.loadMessages(conversationId)
+                    errorText = null
+                }
+            } catch (error: Exception) {
+                errorText = error.message ?: "החיבור לעדכונים בזמן אמת נותק"
+            }
+        }
     }
 
     LaunchedEffect(messages.size) {
