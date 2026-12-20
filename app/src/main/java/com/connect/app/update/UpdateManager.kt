@@ -1,0 +1,113 @@
+package com.connect.app.update
+
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.content.pm.PackageManager
+import androidx.activity.ComponentActivity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class AppUpdate(
+    val version: String,
+    val notes: String,
+    val apkUrl: String
+)
+
+object UpdateManager {
+    private const val RELEASE_URL =
+        "https://api.github.com/repos/a0556750456-eng/connect-android/releases/latest"
+
+    suspend fun checkForUpdate(context: Context): AppUpdate? = withContext(Dispatchers.IO) {
+        val connection = (URL(RELEASE_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 15000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+        }
+        try {
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException("לא ניתן לבדוק עדכונים כרגע (HTTP ${connection.responseCode})")
+            }
+            val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            val version = json.optString("tag_name").removePrefix("v").trim()
+            if (version.isBlank()) throw IllegalStateException("פרטי הגרסה החדשה אינם תקינים")
+            val apk = json.getJSONArray("assets").let { assets ->
+                (0 until assets.length()).map { assets.getJSONObject(it) }
+                    .firstOrNull {
+                        it.optString("name").equals("Connect-release.apk", ignoreCase = true)
+                    }
+            } ?: throw IllegalStateException("הגרסה פורסמה ללא קובץ התקנה חתום")
+            val current = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+            if (compareVersions(version, current) <= 0) null
+            else AppUpdate(version, json.optString("body"), apk.getString("browser_download_url"))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun downloadAndInstall(activity: ComponentActivity, apkUrl: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !activity.packageManager.canRequestPackageInstalls()
+        ) {
+            activity.startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${activity.packageName}")
+                )
+            )
+            throw IllegalStateException("יש לאפשר התקנת אפליקציות ממקור זה, ואז לחזור וללחוץ שוב על התקנה")
+        }
+
+        val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val request = DownloadManager.Request(Uri.parse(apkUrl))
+            .setTitle("עדכון קונקט")
+            .setDescription("מוריד את גרסת קונקט החדשה")
+            .setMimeType("application/vnd.android.package-archive")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalFilesDir(activity, null, "Connect-update.apk")
+        val id = manager.enqueue(request)
+
+        while (true) {
+            delay(600)
+            val query = DownloadManager.Query().setFilterById(id)
+            manager.query(query).use { cursor ->
+                if (!cursor.moveToFirst()) throw IllegalStateException("ההורדה לא נמצאה")
+                when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                    DownloadManager.STATUS_SUCCESSFUL -> {
+                        val uri = manager.getUriForDownloadedFile(id)
+                            ?: throw IllegalStateException("לא ניתן לפתוח את קובץ העדכון")
+                        activity.startActivity(
+                            Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                        )
+                        return
+                    }
+                    DownloadManager.STATUS_FAILED -> {
+                        val reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                        throw IllegalStateException("ההורדה נכשלה (קוד $reason)")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun compareVersions(first: String, second: String): Int {
+        val a = first.split(".").map { it.toIntOrNull() ?: 0 }
+        val b = second.split(".").map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val difference = (a.getOrElse(i) { 0 }).compareTo(b.getOrElse(i) { 0 })
+            if (difference != 0) return difference
+        }
+        return 0
+    }
+}
