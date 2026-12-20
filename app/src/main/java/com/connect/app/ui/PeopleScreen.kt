@@ -761,6 +761,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                                     Text(person.displayName.ifBlank { "משתמש Connect" }, fontWeight = FontWeight.SemiBold)
                                     Text(person.username?.let { "@$it" } ?: "ללא שם משתמש", style = MaterialTheme.typography.bodySmall)
                                 }
+                                TextButton(onClick = { selectedContact = person }) { Text("פרטים") }
                                 TextButton(
                                     enabled = !openingChat,
                                     onClick = {
