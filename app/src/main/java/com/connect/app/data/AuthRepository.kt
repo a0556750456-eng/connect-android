@@ -1,5 +1,6 @@
 package com.connect.app.data
 
+import android.content.Context
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -67,7 +68,13 @@ class AuthRepository {
         auth.signOut()
     }
 
-    suspend fun signOut() {
+    suspend fun signOut(context: Context) {
+        val preferences = context.getSharedPreferences("connect_push_tokens", Context.MODE_PRIVATE)
+        val pushyToken = preferences.getString("pushy_token", null)
+        if (!pushyToken.isNullOrBlank()) {
+            runCatching { PushTokenRepository().unregisterPushyDevice(pushyToken) }
+                .onSuccess { preferences.edit().remove("pushy_token").apply() }
+        }
         runCatching { PushTokenRepository().unregisterCurrentDevice() }
         auth.signOut()
     }
