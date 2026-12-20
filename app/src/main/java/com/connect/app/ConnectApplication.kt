@@ -8,12 +8,14 @@ import android.media.RingtoneManager
 import android.os.Build
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.connect.app.data.ChatCacheCleanupWorker
 
 class ConnectApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         initializeFirebaseMessaging()
         createNotificationChannels()
+        ChatCacheCleanupWorker.schedule(this)
     }
 
     private fun initializeFirebaseMessaging() {

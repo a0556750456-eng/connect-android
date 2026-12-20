@@ -78,6 +78,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatMessage
+import com.connect.app.data.ChatMessageCache
+import com.connect.app.data.ChatMediaCache
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.GroupMemberSummary
 import com.connect.app.data.GroupInviteSummary
@@ -92,7 +94,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 
 private data class PendingChatAttachment(
@@ -111,6 +115,8 @@ fun ChatScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val messageCache = remember(context) { ChatMessageCache(context) }
+    val mediaCache = remember(context) { ChatMediaCache(context) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var appResumed by remember {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
@@ -127,6 +133,7 @@ fun ChatScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val listState = rememberLazyListState()
+    val refreshMutex = remember(conversationId) { Mutex() }
     val myUserId = remember { runCatching { chatRepository.currentUserId() }.getOrDefault("") }
     var messages by remember(conversationId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by remember(conversationId) { mutableStateOf("") }
@@ -181,6 +188,14 @@ fun ChatScreen(
     }
 
     LaunchedEffect(conversationId) {
+        mediaCache.cleanup()
+        while (true) {
+            delay(6 * 60 * 60 * 1000L)
+            mediaCache.cleanup()
+        }
+    }
+
+    LaunchedEffect(conversationId) {
         draft = context.getSharedPreferences("connect_chat_drafts", Context.MODE_PRIVATE)
             .getString(conversationId, "").orEmpty()
         draftLoaded = true
@@ -217,17 +232,39 @@ fun ChatScreen(
         }
     }
 
-    fun refreshMessages() {
+    fun refreshMessages(fullSync: Boolean = false, refreshExtras: Boolean = false) {
         scope.launch {
+            if (!refreshMutex.tryLock()) return@launch
             try {
-                messages = chatRepository.loadMessages(conversationId)
-                groupPolls = if (isGroup) chatRepository.loadGroupPolls(conversationId) else emptyList()
-                chatRepository.markConversationRead(conversationId)
-                otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
+                val current = messages
+                val newestTimestamp = current.lastOrNull()?.createdAt
+                val incoming = if (!fullSync && !newestTimestamp.isNullOrBlank()) {
+                    chatRepository.loadMessagesAfter(conversationId, newestTimestamp)
+                } else {
+                    chatRepository.loadMessages(conversationId)
+                }
+                val merged = if (fullSync) {
+                    incoming
+                } else {
+                    (current + incoming)
+                        .distinctBy { it.id }
+                        .sortedBy { it.createdAt }
+                        .takeLast(150)
+                }
+                messages = merged
+                if (merged != current) {
+                    messageCache.write(myUserId, conversationId, merged)
+                }
+                if (refreshExtras) {
+                    groupPolls = if (isGroup) chatRepository.loadGroupPolls(conversationId) else emptyList()
+                    chatRepository.markConversationRead(conversationId)
+                    otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
+                }
                 errorText = null
             } catch (error: Exception) {
                 errorText = error.message ?: "לא הצלחנו לטעון את ההודעות"
             } finally {
+                refreshMutex.unlock()
                 loading = false
             }
         }
@@ -245,7 +282,7 @@ fun ChatScreen(
                     conversationId, firstLocation.latitude, firstLocation.longitude, live = true
                 ) ?: error("לא ניתן להתחיל שיתוף מיקום")
                 liveLocationMessageId = messageId
-                messages = chatRepository.loadMessages(conversationId)
+                refreshMessages(fullSync = true)
                 val endAt = System.currentTimeMillis() + 15 * 60 * 1000L
                 while (isActive && System.currentTimeMillis() < endAt) {
                     kotlinx.coroutines.delay(15000)
@@ -253,11 +290,11 @@ fun ChatScreen(
                     val location = getCurrentChatLocation(context)
                         ?: error("לא הצלחנו לעדכן את המיקום. השיתוף הופסק.")
                     chatRepository.updateLiveLocationMessage(messageId, location.latitude, location.longitude)
-                    messages = chatRepository.loadMessages(conversationId)
+                    refreshMessages(fullSync = true)
                 }
                 chatRepository.endLiveLocationMessage(messageId)
                 liveLocationMessageId = null
-                messages = chatRepository.loadMessages(conversationId)
+                refreshMessages(fullSync = true)
                 if (isActive) errorText = "שיתוף המיקום הסתיים לאחר 15 דקות"
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
@@ -270,7 +307,7 @@ fun ChatScreen(
             } finally {
                 liveLocationActive = false
                 liveLocationJob = null
-                messages = runCatching { chatRepository.loadMessages(conversationId) }.getOrDefault(messages)
+                refreshMessages(fullSync = true)
             }
         }
     }
@@ -284,7 +321,7 @@ fun ChatScreen(
         if (messageId != null) {
             scope.launch {
                 runCatching { chatRepository.endLiveLocationMessage(messageId) }
-                messages = chatRepository.loadMessages(conversationId)
+                refreshMessages(fullSync = true)
             }
         }
     }
@@ -305,7 +342,7 @@ fun ChatScreen(
                         chatRepository.sendLocationMessage(
                             conversationId, location.latitude, location.longitude, live = false
                         )
-                        messages = chatRepository.loadMessages(conversationId)
+                        refreshMessages(fullSync = true)
                         errorText = null
                     } catch (error: Exception) {
                         errorText = error.message ?: "שליחת המיקום נכשלה"
@@ -337,7 +374,7 @@ fun ChatScreen(
                         chatRepository.sendLocationMessage(
                             conversationId, location.latitude, location.longitude, live = false
                         )
-                        messages = chatRepository.loadMessages(conversationId)
+                        refreshMessages(fullSync = true)
                         errorText = null
                     } catch (error: Exception) {
                         errorText = error.message ?: "שליחת המיקום נכשלה"
@@ -461,13 +498,16 @@ fun ChatScreen(
 
     LaunchedEffect(conversationId, appResumed) {
         if (!appResumed) return@LaunchedEffect
-        refreshMessages()
+        val cachedMessages = messageCache.read(myUserId, conversationId)
+        if (cachedMessages.isNotEmpty()) {
+            messages = cachedMessages
+            loading = false
+        }
+        refreshMessages(fullSync = cachedMessages.isEmpty(), refreshExtras = true)
         try {
             chatRepository.observeNewMessages(conversationId) {
-                messages = chatRepository.loadMessages(conversationId)
-                chatRepository.markConversationRead(conversationId)
-                otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
-                errorText = null
+                // Realtime events fetch only rows at or newer than the last cached message.
+                refreshMessages(refreshExtras = true)
             }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
@@ -476,14 +516,22 @@ fun ChatScreen(
         }
     }
 
-    // Realtime is the primary delivery path. Keep a lightweight foreground-only
-    // refresh as a fallback so messages still appear if a socket event is missed.
-    // This loop is cancelled as soon as the chat leaves the foreground.
+    // Realtime is the primary delivery path. A slower full refresh is retained
+    // as a recovery path for missed events, edits and live-location updates.
     LaunchedEffect(conversationId, appResumed) {
         if (!appResumed) return@LaunchedEffect
         while (true) {
+            delay(if (messages.any { it.messageType == "live_location" }) 10_000L else 30_000L)
+            refreshMessages(fullSync = true, refreshExtras = true)
+        }
+    }
+
+    LaunchedEffect(conversationId, appResumed, isGroup) {
+        if (!appResumed || !isGroup) return@LaunchedEffect
+        while (true) {
             delay(5_000L)
-            refreshMessages()
+            runCatching { chatRepository.loadGroupPolls(conversationId) }
+                .onSuccess { groupPolls = it }
         }
     }
 
@@ -594,7 +642,7 @@ fun ChatScreen(
                                 pollQuestion = ""
                                 pollOptions = listOf("", "")
                                 showCreatePollDialog = false
-                                refreshMessages()
+                                refreshMessages(fullSync = true, refreshExtras = true)
                             } catch (error: Exception) {
                                 errorText = error.message ?: "יצירת הסקר נכשלה"
                             } finally { pollBusy = false }
@@ -839,7 +887,7 @@ fun ChatScreen(
                                 showCreatePollDialog = true
                             })
                         }
-                        DropdownMenuItem(text = { Text("רענון הודעות") }, onClick = { menuExpanded = false; refreshMessages() })
+                        DropdownMenuItem(text = { Text("רענון הודעות") }, onClick = { menuExpanded = false; refreshMessages(fullSync = true, refreshExtras = true) })
                     }
                 }
             }
@@ -961,17 +1009,20 @@ fun ChatScreen(
                                         } else Text("נתוני המיקום אינם תקינים")
                                     } else if (message.mediaPath != null) {
                                         if (message.messageType == "image") {
-                                            var imageUrl by remember(message.id) { mutableStateOf<String?>(null) }
+                                            var imageFile by remember(message.id) { mutableStateOf<File?>(null) }
+                                            var imageLoading by remember(message.id) { mutableStateOf(true) }
                                             LaunchedEffect(message.id, message.mediaPath) {
-                                                imageUrl = runCatching {
-                                                    chatRepository.createAttachmentUrl(message.mediaPath)
+                                                imageLoading = true
+                                                imageFile = runCatching {
+                                                    mediaCache.getImageFile(chatRepository, message.mediaPath, message.createdAt)
                                                 }.getOrNull()
+                                                imageLoading = false
                                             }
-                                            if (imageUrl != null) {
+                                            if (imageFile != null) {
                                                 AsyncImage(
                                                     model = ImageRequest.Builder(context)
-                                                        .data(imageUrl)
-                                                        .memoryCachePolicy(CachePolicy.DISABLED)
+                                                        .data(imageFile)
+                                                        .memoryCacheKey("chat-image:${message.mediaPath}")
                                                         .diskCachePolicy(CachePolicy.DISABLED)
                                                         .build(),
                                                     contentDescription = message.body.ifBlank { "תמונה שנשלחה" },
@@ -979,7 +1030,7 @@ fun ChatScreen(
                                                     contentScale = ContentScale.Fit
                                                 )
                                             } else {
-                                                Text("טוען תמונה...")
+                                                Text(if (imageLoading) "טוען תמונה..." else "לא ניתן לטעון את התמונה")
                                             }
                                         }
                                         Text(
@@ -1150,7 +1201,7 @@ fun ChatScreen(
                                     chatRepository.sendTextMessage(conversationId, text)
                                     draft = ""
                                 }
-                                messages = chatRepository.loadMessages(conversationId)
+                                refreshMessages(fullSync = true)
                                 errorText = null
                             } catch (error: Exception) {
                                 errorText = error.message ?: "השליחה נכשלה"
