@@ -60,10 +60,11 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: expectedSecret, error: secretError } = await admin.rpc("get_push_webhook_secret");
-    if (secretError || typeof expectedSecret !== "string" || !expectedSecret) {
-      throw new Error("Push webhook secret is unavailable");
-    }
+    // The webhook secret is configured as an Edge Function secret.
+    // Do not call a database RPC here: the previous RPC was never created by
+    // any migration, which caused every webhook invocation to fail.
+    const expectedSecret = Deno.env.get("PUSH_WEBHOOK_SECRET");
+    if (!expectedSecret) throw new Error("PUSH_WEBHOOK_SECRET is not configured");
     if ((req.headers.get("x-push-webhook-secret") ?? "") !== expectedSecret) {
       return Response.json({ error: "Unauthorized" }, { status: 401, headers: corsHeaders });
     }

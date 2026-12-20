@@ -1157,7 +1157,7 @@ private fun NotificationSettingsScreen(
                     onClick = {
                         val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
                             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            putExtra(Settings.EXTRA_CHANNEL_ID, "connect_messages")
+                            putExtra(Settings.EXTRA_CHANNEL_ID, "connect_messages_v2")
                         }
                         context.startActivity(intent)
                     }
@@ -1176,7 +1176,7 @@ private fun NotificationSettingsScreen(
                     onClick = {
                         val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
                             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            putExtra(Settings.EXTRA_CHANNEL_ID, "connect_calls")
+                            putExtra(Settings.EXTRA_CHANNEL_ID, "connect_calls_v3")
                         }
                         context.startActivity(intent)
                     }

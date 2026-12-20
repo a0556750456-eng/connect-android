@@ -30,3 +30,39 @@ If these values are absent, calls continue with STUN-only connectivity. That is 
 8. Test reject, caller cancel, callee hangup, notification expiry, and reconnect after a temporary network loss.
 
 A successful Android build alone does not prove that NAT traversal or real-device media works; steps 4–8 require two physical devices.
+
+## Push delivery setup (required for background notifications)
+
+The Android app registers FCM and Pushy device tokens in `public.push_devices`.
+The `push-dispatch` Edge Function sends the actual notifications. The database
+webhook migration `20261220240000_wire_push_dispatch_webhooks.sql` connects:
+
+- new rows in `public.messages` to message notifications;
+- new rows in `public.call_sessions` to incoming-call notifications;
+- call status changes to notification cancellation/cleanup.
+
+**Deploy and configure once in the Supabase project:**
+
+1. Apply all repository migrations, including
+   `20261220240000_wire_push_dispatch_webhooks.sql`.
+2. In Supabase Vault, create two secrets:
+   - `project_url`: the project URL, for example
+     `https://YOUR_PROJECT_REF.supabase.co`.
+   - `push_webhook_secret`: a newly generated long random value.
+3. Set the Edge Function secret `PUSH_WEBHOOK_SECRET` to the exact same value
+   as Vault's `push_webhook_secret`.
+4. Deploy `supabase/functions/push-dispatch`.
+5. For FCM delivery, set `FIREBASE_SERVICE_ACCOUNT_JSON` as an Edge Function
+   secret. If using Pushy as the fallback, set `PUSHY_SECRET_API_KEY`.
+6. Sign in on both Android devices, allow notifications, open Connect once on
+   each device, and verify that each account has a current token row in
+   `public.push_devices`.
+
+Do not put any of these secrets in the Android app, SQL migration, or GitHub
+source files. The migration intentionally does not invent or hard-code the
+project URL or webhook secret.
+
+**Important:** a successful Android build does not deploy Supabase migrations or
+Edge Functions. Background push will not work until the server-side steps above
+are completed. Check Edge Function logs and the `push_devices` rows if a device
+still receives no notification.
