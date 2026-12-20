@@ -1,14 +1,39 @@
 # Connect
 
-אפליקציית תקשורת Android בעברית (RTL), המבוססת על Kotlin ו-Jetpack Compose.
+אפליקציית תקשורת Android בעברית (RTL), המבוססת על Kotlin, Jetpack Compose ו-Supabase.
 
-## סטטוס
-שלד ראשוני של הפרויקט. חיבור Supabase, הרשמה/התחברות, פרופילים, שיחות והודעות יתווספו בשלבים עם בדיקות אבטחה.
+## מה כבר קיים
+- שלד Android עם Kotlin ו-Jetpack Compose.
+- מסכי הרשמה והתחברות באמצעות אימייל וסיסמה.
+- שמירת session והתחברות חוזרת.
+- יצירת פרופיל אוטומטית אחרי הרשמה.
+- סכמת בסיס נתונים לשיחות, משתתפים והודעות.
+- Row Level Security (RLS) לטבלאות.
+- Storage buckets לתמונות פרופיל ולקובצי שיחה.
+- Realtime מופעל עבור טבלת ההודעות.
 
-## דרישות
-- Android Studio עדכני
-- JDK 17
-- Android SDK 35
+## בנייה מקומית
+1. פתח את המאגר ב-Android Studio.
+2. ודא שמותקן JDK 17 ו-Android SDK 35.
+3. אפשר ל-Gradle לבצע Sync.
+4. הרץ את אפליקציית app במכשיר Android או באמולטור.
 
-## הגדרות Supabase
-אין לשמור מפתחות סודיים במאגר. בהמשך נגדיר URL ומפתח publishable דרך קובץ מקומי שאינו מועלה ל-Git.
+הפרויקט כולל כתובת Supabase ומפתח **publishable** שמיועדים לשימוש באפליקציית לקוח. אין להוסיף למאגר מפתח `secret` או `service_role`. הרשאות הנתונים נאכפות באמצעות RLS.
+
+אפשר להחליף הגדרות מקומיות בקובץ `local.properties`:
+```properties
+SUPABASE_URL=https://wayqgxtgcbkarbvfkneh.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_WITH_YOUR_PROJECT_KEY
+```
+
+הקובץ `local.properties` מוחרג מ-Git.
+
+## שלבים הבאים
+- מסך שיחות ורשימת אנשי קשר.
+- יצירה מאובטחת של שיחות פרטיות וקבוצתיות.
+- שליחת הודעות בזמן אמת, סטטוס מסירה וקריאה.
+- העלאת מדיה והודעות קוליות.
+- שיחות קול ווידאו באמצעות WebRTC ותשתית signaling מתאימה.
+
+## אבטחה
+כל טבלה בסכמת public מוגנת ב-RLS. מפתחות secret/service_role אינם נכללים בקוד Android.
