@@ -33,7 +33,23 @@ Deno.serve(async (req: Request) => {
   });
   const { data: userData, error: userError } = await verifier.auth.getUser(accessToken);
   const user = userData.user;
-  if (userError || !user) return json(401, { error: "Invalid session" });
+  if (userError || !user?.email) return json(401, { error: "Invalid session" });
+
+  let payload: { currentPassword?: string };
+  try {
+    payload = await req.json();
+  } catch {
+    return json(400, { error: "Current password is required" });
+  }
+  if (!payload.currentPassword) return json(400, { error: "Current password is required" });
+
+  const { data: verifiedData, error: passwordError } = await verifier.auth.signInWithPassword({
+    email: user.email,
+    password: payload.currentPassword,
+  });
+  if (passwordError || verifiedData.user?.id !== user.id) {
+    return json(401, { error: "Current password is incorrect" });
+  }
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
