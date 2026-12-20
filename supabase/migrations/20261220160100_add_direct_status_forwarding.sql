@@ -47,7 +47,7 @@ create policy "Users create their own statuses"
                 forwarded_from_id is not null
                 and exists (
                     select 1 from public.status_updates source
-                    where source.id = forwarded_from_id
+                    where source.id = status_updates.forwarded_from_id
                       and source.media_path = status_updates.media_path
                       and source.expires_at > now()
                       and (
