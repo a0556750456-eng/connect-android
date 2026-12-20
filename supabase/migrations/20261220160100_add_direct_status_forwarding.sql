@@ -15,8 +15,8 @@ create policy "Status author and contacts can read active statuses"
                 recipient_id is null
                 and exists (
                     select 1 from public.contact_links c
-                    where c.owner_id = status_updates.author_id
-                      and c.contact_id = (select auth.uid())
+                    where c.owner_id = (select auth.uid())
+                      and c.contact_id = status_updates.author_id
                 )
             )
         )
