@@ -13,10 +13,10 @@ val localProperties = Properties().apply {
 }
 val supabaseUrl = localProperties.getProperty("SUPABASE_URL") ?: "https://wayqgxtgcbkarbvfkneh.supabase.co"
 val supabasePublishableKey = localProperties.getProperty("SUPABASE_PUBLISHABLE_KEY") ?: "sb_publishable_vFqVFyT9n_D-ah1E1hD4Jw_WU6DsbHd"
-val firebaseApiKey = localProperties.getProperty("FIREBASE_API_KEY") ?: System.getenv("FIREBASE_API_KEY") ?: ""
-val firebaseApplicationId = localProperties.getProperty("FIREBASE_APPLICATION_ID") ?: System.getenv("FIREBASE_APPLICATION_ID") ?: ""
-val firebaseProjectId = localProperties.getProperty("FIREBASE_PROJECT_ID") ?: System.getenv("FIREBASE_PROJECT_ID") ?: ""
-val firebaseSenderId = localProperties.getProperty("FIREBASE_SENDER_ID") ?: System.getenv("FIREBASE_SENDER_ID") ?: ""
+val firebaseApiKey = localProperties.getProperty("FIREBASE_API_KEY") ?: System.getenv("FIREBASE_API_KEY") ?: "AIzaSyAOmIaY3sSQqQcO_3zJsZ5hpcXFChQDUOE"
+val firebaseApplicationId = localProperties.getProperty("FIREBASE_APPLICATION_ID") ?: System.getenv("FIREBASE_APPLICATION_ID") ?: "1:554597209828:android:a8efc5de8ac17559a3bef1"
+val firebaseProjectId = localProperties.getProperty("FIREBASE_PROJECT_ID") ?: System.getenv("FIREBASE_PROJECT_ID") ?: "connect-baa96"
+val firebaseSenderId = localProperties.getProperty("FIREBASE_SENDER_ID") ?: System.getenv("FIREBASE_SENDER_ID") ?: "554597209828"
 
 val signingStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val signingKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
