@@ -134,11 +134,13 @@ eq("id", otherMember.userId)
                     limit(1)
                 }.decodeList<PublicProfile>().firstOrNull() ?: return@runCatching null
 
+                val retentionCutoff = Instant.now().minusSeconds(48 * 60 * 60).toString()
                 val latest = client.postgrest["messages"].select(
                     columns = Columns.list("body, created_at")
                 ) {
                     filter {
-eq("conversation_id", conversation.id)
+                        eq("conversation_id", conversation.id)
+                        gte("created_at", retentionCutoff)
                     }
                     order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
                     limit(1)
@@ -151,6 +153,7 @@ eq("conversation_id", conversation.id)
                         filter {
                             eq("conversation_id", conversation.id)
                             neq("sender_id", userId)
+                            gte("created_at", retentionCutoff)
                         }
                         limit(200)
                     }.decodeList<UnreadMessageRow>().size
@@ -162,6 +165,7 @@ eq("conversation_id", conversation.id)
                             eq("conversation_id", conversation.id)
                             neq("sender_id", userId)
                             gt("created_at", membership.lastReadAt)
+                            gte("created_at", retentionCutoff)
                         }
                         limit(200)
                     }.decodeList<UnreadMessageRow>().size
@@ -185,6 +189,7 @@ eq("conversation_id", conversation.id)
         ) {
             filter {
                 eq("conversation_id", conversationId)
+                gte("created_at", Instant.now().minusSeconds(48 * 60 * 60).toString())
             }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(100)

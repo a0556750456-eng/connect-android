@@ -13,6 +13,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import kotlinx.coroutines.delay
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -164,6 +167,14 @@ fun ChatScreen(
         }
     }
 
+    LaunchedEffect(conversationId, appResumed) {
+        if (!appResumed) return@LaunchedEffect
+        while (true) {
+            delay(15 * 60 * 1000L)
+            refreshMessages()
+        }
+    }
+
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
@@ -245,7 +256,11 @@ fun ChatScreen(
                                             }
                                             if (imageUrl != null) {
                                                 AsyncImage(
-                                                    model = imageUrl,
+                                                    model = ImageRequest.Builder(context)
+                                                        .data(imageUrl)
+                                                        .memoryCachePolicy(CachePolicy.DISABLED)
+                                                        .diskCachePolicy(CachePolicy.DISABLED)
+                                                        .build(),
                                                     contentDescription = message.body.ifBlank { "תמונה שנשלחה" },
                                                     modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
                                                     contentScale = ContentScale.Fit

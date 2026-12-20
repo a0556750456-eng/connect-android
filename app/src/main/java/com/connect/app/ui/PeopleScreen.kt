@@ -1,5 +1,8 @@
 package com.connect.app.ui
 
+import android.content.Intent
+import android.provider.Settings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +30,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.DynamicFeed
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Scaffold
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -65,7 +76,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
 @Composable
-fun PeopleScreen(onSignOut: () -> Unit) {
+fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
     val repository = remember { PeopleRepository() }
     val authRepository = remember { AuthRepository() }
     val chatRepository = remember { ChatRepository() }
@@ -311,36 +322,51 @@ fun PeopleScreen(onSignOut: () -> Unit) {
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp
+            ) {
+                val itemColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 NavigationBarItem(
                     selected = showConversations,
                     onClick = { showConversations = true; showProfile = false; showUpdates = false; showCalls = false },
-                    icon = { Text("💬") },
-                    label = { Text("הודעות") }
+                    icon = { Icon(Icons.Filled.ChatBubble, contentDescription = "הודעות") },
+                    label = { Text("הודעות") },
+                    colors = itemColors
                 )
                 NavigationBarItem(
                     selected = !showConversations && !showProfile && !showUpdates && !showCalls,
                     onClick = { showConversations = false; showProfile = false; showUpdates = false; showCalls = false },
-                    icon = { Text("👥") },
-                    label = { Text("אנשי קשר") }
+                    icon = { Icon(Icons.Filled.Groups, contentDescription = "אנשי קשר") },
+                    label = { Text("אנשי קשר") },
+                    colors = itemColors
                 )
                 NavigationBarItem(
                     selected = showUpdates,
                     onClick = { showConversations = false; showProfile = false; showUpdates = true; showCalls = false },
-                    icon = { Text("◉") },
-                    label = { Text("עדכונים") }
+                    icon = { Icon(Icons.Filled.DynamicFeed, contentDescription = "עדכונים") },
+                    label = { Text("עדכונים") },
+                    colors = itemColors
                 )
                 NavigationBarItem(
                     selected = showCalls,
                     onClick = { showConversations = false; showProfile = false; showUpdates = false; showCalls = true },
-                    icon = { Text("📞") },
-                    label = { Text("שיחות") }
+                    icon = { Icon(Icons.Filled.Call, contentDescription = "שיחות") },
+                    label = { Text("שיחות") },
+                    colors = itemColors
                 )
                 NavigationBarItem(
                     selected = showProfile,
                     onClick = { showConversations = false; showProfile = true; showUpdates = false; showCalls = false; settingsCategory = null },
-                    icon = { Text("⚙") },
-                    label = { Text("הגדרות") }
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = "הגדרות") },
+                    label = { Text("הגדרות") },
+                    colors = itemColors
                 )
             }
         }
@@ -348,8 +374,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
         if (showUpdates) {
             PlaceholderSectionScreen(
                 title = "עדכונים",
-                subtitle = "מקום לעדכוני סטטוס, תמונות וסרטונים מהאנשים שלך.",
-                sections = listOf("הסטטוס שלי", "עדכונים אחרונים", "עדכונים שהשתקת"),
+                subtitle = "עדכוני סטטוס עדיין אינם זמינים. לא מוצגים כאן פריטים מדומים.",
+                sections = listOf("פרסום סטטוס — עדיין לא זמין", "צפייה בעדכונים — עדיין לא זמין", "ניהול עדכונים — עדיין לא זמין"),
                 modifier = Modifier.padding(innerPadding)
             )
         } else if (showCalls) {
@@ -361,6 +387,21 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     showCalls = false
                     showConversations = false
                 }
+            )
+        } else if (showProfile && settingsCategory == "notifications") {
+            NotificationSettingsScreen(
+                modifier = Modifier.padding(innerPadding),
+                onBack = { settingsCategory = null }
+            )
+        } else if (showProfile && settingsCategory == "appearance") {
+            AppearanceSettingsScreen(
+                onBack = { settingsCategory = null },
+                onDarkThemeChange = onDarkThemeChange
+            )
+        } else if (showProfile && settingsCategory == "privacy") {
+            PermissionSettingsScreen(
+                modifier = Modifier.padding(innerPadding),
+                onBack = { settingsCategory = null }
             )
         } else if (showProfile && settingsCategory != null && settingsCategory !in listOf("profile", "account")) {
             PlaceholderSectionScreen(
@@ -374,15 +415,15 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     "help" -> "עזרה ותמיכה"
                     else -> "הגדרות"
                 },
-                subtitle = "המסך נבנה כעת. הפעולות יחוברו לאחר השלמת מבנה האפליקציה.",
+                subtitle = "הפעולות הזמינות פותחות את הגדרות Android הרלוונטיות. אפשרויות שדורשות תשתית נוספת מסומנות בהתאם.",
                 sections = when (settingsCategory) {
                     "privacy" -> listOf("מי יכול לראות את הפרופיל שלי", "חסומים", "נראות וזמינות")
-                    "calls" -> listOf("הגדרות שיחה", "מדיה בשיחות", "גיבוי שיחות")
+                    "calls" -> listOf("התראות שיחות", "הרשאות מצלמה ומיקרופון", "הגדרות סוללה לשיחות")
                     "notifications" -> listOf("התראות הודעות", "צלילים", "התראות שיחות")
-                    "storage" -> listOf("שימוש באחסון", "הורדת מדיה", "שימוש בנתונים")
-                    "appearance" -> listOf("שפת האפליקציה", "מצב בהיר או כהה", "גודל טקסט")
-                    "devices" -> listOf("המכשירים שלי", "חיבור מכשיר חדש", "יציאה מכל המכשירים")
-                    "help" -> listOf("מרכז עזרה", "דיווח על בעיה", "מידע על Connect")
+                    "storage" -> listOf("אחסון האפליקציה", "שימוש בנתונים", "ניהול קבצי Connect")
+                    "appearance" -> listOf("שפת האפליקציה", "גודל טקסט")
+                    "devices" -> listOf("רשימת מכשירים מקושרים — עדיין לא זמינה", "קישור מכשיר חדש — עדיין לא זמין", "ניתוק מכשירים מרחוק — עדיין לא זמין")
+                    "help" -> listOf("מרכז עזרה — עדיין לא זמין", "דיווח על בעיה", "מידע על Connect")
                     else -> listOf("הגדרות כלליות", "אפשרויות נוספות")
                 },
                 modifier = Modifier.padding(innerPadding),
@@ -847,52 +888,77 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     contacts.forEach { person ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceVariant
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surface
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                AsyncImage(
-                                    model = repository.avatarUrl(person.avatarPath),
-                                    contentDescription = "תמונת פרופיל",
-                                    modifier = Modifier.size(48.dp).clip(CircleShape),
-                                    contentScale = ContentScale.Crop
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(person.displayName.ifBlank { "משתמש Connect" }, fontWeight = FontWeight.SemiBold)
-                                    Text(person.username?.let { "@$it" } ?: "ללא שם משתמש", style = MaterialTheme.typography.bodySmall)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    AsyncImage(
+                                        model = repository.avatarUrl(person.avatarPath),
+                                        contentDescription = "תמונת פרופיל",
+                                        modifier = Modifier.size(52.dp).clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            person.displayName.ifBlank { "משתמש Connect" },
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            person.username?.let { "@$it" } ?: "ללא שם משתמש",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                                TextButton(onClick = { selectedContact = person }) { Text("פרטים") }
-                                TextButton(
-                                    enabled = !openingChat,
-                                    onClick = {
-                                        scope.launch {
-                                            openingChat = true
-                                            try {
-                                                activeChatPerson = person
-                                                activeConversationId = chatRepository.openOrCreateDirectConversation(person.id)
-                                                message = null
-                                            } catch (error: Exception) {
-                                                activeChatPerson = null
-                                                message = error.message ?: "לא הצלחנו לפתוח שיחה"
-                                            } finally {
-                                                openingChat = false
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                ) {
+                                    TextButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { selectedContact = person }
+                                    ) { Text("פרטים") }
+                                    TextButton(
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !openingChat,
+                                        onClick = {
+                                            scope.launch {
+                                                openingChat = true
+                                                try {
+                                                    activeChatPerson = person
+                                                    activeConversationId = chatRepository.openOrCreateDirectConversation(person.id)
+                                                    message = null
+                                                } catch (error: Exception) {
+                                                    activeChatPerson = null
+                                                    message = error.message ?: "לא הצלחנו לפתוח שיחה"
+                                                } finally {
+                                                    openingChat = false
+                                                }
                                             }
                                         }
-                                    }
-                                ) { Text("שיחה") }
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        try {
-                                            repository.removeContact(person.id)
-                                            contacts = contacts.filterNot { it.id == person.id }
-                                        } catch (error: Exception) {
-                                            message = error.message ?: "לא הצלחנו להסיר איש קשר"
+                                    ) { Text("שיחה") }
+                                    TextButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            scope.launch {
+                                                try {
+                                                    repository.removeContact(person.id)
+                                                    contacts = contacts.filterNot { it.id == person.id }
+                                                } catch (error: Exception) {
+                                                    message = error.message ?: "לא הצלחנו להסיר איש קשר"
+                                                }
+                                            }
                                         }
-                                    }
-                                }) { Text("הסרה") }
+                                    ) { Text("הסרה", color = MaterialTheme.colorScheme.error) }
+                                }
                             }
                         }
                     }
@@ -945,4 +1011,123 @@ private fun readLimitedBytes(input: InputStream, maxBytes: Int): ByteArray {
         output.write(buffer, 0, count)
     }
     return output.toByteArray()
+}
+
+
+@Composable
+private fun NotificationSettingsScreen(
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("חזרה") }
+            Text("התראות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            "ניהול ההתראות מתבצע דרך הגדרות Android, כדי שהבחירות יישמרו גם כשהאפליקציה סגורה.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("כל ההתראות", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("הפעלה או חסימה של התראות Connect במכשיר.")
+                Button(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        }
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("פתיחת הגדרות ההתראות") }
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("התראות הודעות", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("בחירת צליל, רטט והצגה עבור הודעות חדשות.")
+                TextButton(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            putExtra(Settings.EXTRA_CHANNEL_ID, "connect_messages")
+                        }
+                        context.startActivity(intent)
+                    }
+                ) { Text("הגדרות התראות הודעות") }
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("התראות שיחות", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("בחירת צליל, רטט והצגה עבור שיחות נכנסות.")
+                TextButton(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            putExtra(Settings.EXTRA_CHANNEL_ID, "connect_calls")
+                        }
+                        context.startActivity(intent)
+                    }
+                ) { Text("הגדרות התראות שיחות") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionSettingsScreen(
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("חזרה") }
+            Text("פרטיות והרשאות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            "אפשר לבדוק ולשנות כאן את הרשאות Connect דרך בקרת ההרשאות של Android.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("הרשאות האפליקציה", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("מיקרופון, מצלמה, אנשי קשר והרשאות נוספות.")
+                Button(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = android.net.Uri.parse("package:" + context.packageName)
+                        }
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("פתיחת הרשאות Android") }
+            }
+        }
+    }
 }

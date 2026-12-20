@@ -50,14 +50,18 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
+import com.connect.app.ui.theme.ConnectTheme
 import com.connect.app.data.AuthRepository
+import com.connect.app.data.AppPreferences
 import com.connect.app.data.SupabaseProvider
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.handleDeeplinks
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.launch
+import me.pushy.sdk.Pushy
 
 class MainActivity : ComponentActivity() {
+    private var darkTheme by mutableStateOf(false)
     private var passwordRecoveryRequested by mutableStateOf(false)
     var pendingPushIntent by mutableStateOf<Intent?>(null)
         private set
@@ -68,14 +72,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        darkTheme = AppPreferences.isDarkTheme(this)
+        runCatching { Pushy.listen(this) }
         handleAuthDeepLink(intent)
         pendingPushIntent = intent.takeIf { it.getStringExtra("push_type") != null }
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MaterialTheme {
+                ConnectTheme(darkTheme = darkTheme) {
                     ConnectApp(
                         passwordRecoveryRequested = passwordRecoveryRequested,
-                        onRecoveryCompleted = { passwordRecoveryRequested = false }
+                        onRecoveryCompleted = { passwordRecoveryRequested = false },
+                        onDarkThemeChange = { enabled ->
+                            darkTheme = enabled
+                            AppPreferences.setDarkTheme(this@MainActivity, enabled)
+                        }
                     )
                 }
             }
@@ -85,6 +95,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        runCatching { Pushy.listen(this) }
         handleAuthDeepLink(intent)
         pendingPushIntent = intent.takeIf { it.getStringExtra("push_type") != null }
     }
@@ -108,7 +119,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ConnectApp(
     passwordRecoveryRequested: Boolean,
-    onRecoveryCompleted: () -> Unit
+    onRecoveryCompleted: () -> Unit,
+    onDarkThemeChange: (Boolean) -> Unit
 ) {
     val repository = remember { AuthRepository() }
     val scope = rememberCoroutineScope()
@@ -212,6 +224,7 @@ private fun ConnectApp(
                 ) { CircularProgressIndicator() }
                 signedInEmail != null -> SignedInHome(
                     email = signedInEmail.orEmpty(),
+                    onDarkThemeChange = onDarkThemeChange,
                     onSignOut = {
                         scope.launch {
                             runCatching { repository.signOut() }
@@ -512,6 +525,6 @@ private fun PasswordRecoveryScreen(onPasswordUpdated: () -> Unit) {
 }
 
 @Composable
-private fun SignedInHome(email: String, onSignOut: () -> Unit) {
-    com.connect.app.ui.PeopleScreen(onSignOut = onSignOut)
+private fun SignedInHome(email: String, onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
+    com.connect.app.ui.PeopleScreen(onDarkThemeChange = onDarkThemeChange, onSignOut = onSignOut)
 }
