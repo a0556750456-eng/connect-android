@@ -11,8 +11,8 @@ val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
-val supabaseUrl = localProperties.getProperty("SUPABASE_URL", "")
-val supabasePublishableKey = localProperties.getProperty("SUPABASE_PUBLISHABLE_KEY", "")
+val supabaseUrl = localProperties.getProperty("SUPABASE_URL") ?: "https://wayqgxtgcbkarbvfkneh.supabase.co"
+val supabasePublishableKey = localProperties.getProperty("SUPABASE_PUBLISHABLE_KEY") ?: "sb_publishable_vFqVFyT9n_D-ah1E1hD4Jw_WU6DsbHd"
 
 android {
     namespace = "com.connect.app"
