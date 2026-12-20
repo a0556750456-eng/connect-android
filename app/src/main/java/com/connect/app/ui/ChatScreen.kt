@@ -526,6 +526,15 @@ fun ChatScreen(
         }
     }
 
+    LaunchedEffect(conversationId, appResumed, isGroup) {
+        if (!appResumed || !isGroup) return@LaunchedEffect
+        while (true) {
+            delay(5_000L)
+            runCatching { chatRepository.loadGroupPolls(conversationId) }
+                .onSuccess { groupPolls = it }
+        }
+    }
+
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
