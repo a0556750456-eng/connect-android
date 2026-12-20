@@ -1,0 +1,186 @@
+package com.connect.app.data
+
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import java.time.Instant
+import java.util.UUID
+
+@Serializable
+data class CallSession(
+    val id: String,
+    @SerialName("caller_id") val callerId: String,
+    @SerialName("callee_id") val calleeId: String,
+    @SerialName("media_type") val mediaType: String,
+    val status: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("answered_at") val answeredAt: String? = null,
+    @SerialName("ended_at") val endedAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String
+)
+
+@Serializable
+data class CallSignal(
+    val id: String,
+    @SerialName("call_id") val callId: String,
+    @SerialName("sender_id") val senderId: String,
+    @SerialName("recipient_id") val recipientId: String,
+    @SerialName("signal_type") val signalType: String,
+    val payload: JsonObject,
+    @SerialName("created_at") val createdAt: String
+)
+
+@Serializable
+private data class NewCallSession(
+    val id: String,
+    @SerialName("caller_id") val callerId: String,
+    @SerialName("callee_id") val calleeId: String,
+    @SerialName("media_type") val mediaType: String
+)
+
+@Serializable
+private data class NewCallSignal(
+    @SerialName("call_id") val callId: String,
+    @SerialName("sender_id") val senderId: String,
+    @SerialName("recipient_id") val recipientId: String,
+    @SerialName("signal_type") val signalType: String,
+    val payload: JsonObject = buildJsonObject { }
+)
+
+/**
+ * Supabase-backed call signaling. Media itself is exchanged peer-to-peer by WebRTC;
+ * this repository only coordinates call state and SDP/ICE signaling messages.
+ */
+class CallRepository {
+    private val client get() = SupabaseProvider.client
+    private val currentUserId get() = client.auth.currentSessionOrNull()?.user?.id
+        ?: error("צריך להתחבר מחדש לחשבון")
+
+    suspend fun startCall(otherUserId: String, mediaType: String): String {
+        require(mediaType == "audio" || mediaType == "video") { "סוג השיחה אינו נתמך" }
+        require(otherUserId.isNotBlank() && otherUserId != currentUserId) {
+            "לא ניתן להתקשר לחשבון הזה"
+        }
+        val callId = UUID.randomUUID().toString()
+        client.postgrest["call_sessions"].insert(
+            NewCallSession(
+                id = callId,
+                callerId = currentUserId,
+                calleeId = otherUserId,
+                mediaType = mediaType
+            )
+        )
+        return callId
+    }
+
+    suspend fun incomingCalls(): List<CallSession> =
+        client.postgrest["call_sessions"].select(
+            columns = Columns.list("id, caller_id, callee_id, media_type, status, created_at, answered_at, ended_at, expires_at")
+        ) {
+            filter {
+                eq("callee_id", currentUserId)
+                eq("status", "ringing")
+                gt("expires_at", Instant.now().toString())
+            }
+            order("created_at")
+            limit(10)
+        }.decodeList<CallSession>()
+
+    suspend fun getCall(callId: String): CallSession? =
+        client.postgrest["call_sessions"].select(
+            columns = Columns.list("id, caller_id, callee_id, media_type, status, created_at, answered_at, ended_at, expires_at")
+        ) {
+            filter { eq("id", callId) }
+            limit(1)
+        }.decodeList<CallSession>().firstOrNull()
+
+    suspend fun setCallStatus(callId: String, status: String) {
+        require(status in setOf("accepted", "rejected", "busy", "cancelled", "ended", "missed")) {
+            "מצב השיחה אינו תקין"
+        }
+        client.postgrest["call_sessions"].update({
+            set("status", status)
+            if (status == "accepted") set("answered_at", Instant.now().toString())
+            if (status in setOf("ended", "rejected", "busy", "cancelled", "missed")) {
+                set("ended_at", Instant.now().toString())
+            }
+        }) {
+            filter {
+                eq("id", callId)
+                neq("status", "ended")
+            }
+        }
+    }
+
+    suspend fun sendSignal(
+        call: CallSession,
+        signalType: String,
+        payload: JsonObject = buildJsonObject { }
+    ) {
+        require(signalType in setOf("offer", "answer", "ice_candidate", "hangup", "reject", "busy")) {
+            "סוג אות השיחה אינו נתמך"
+        }
+        val me = currentUserId
+        val recipient = when (me) {
+            call.callerId -> call.calleeId
+            call.calleeId -> call.callerId
+            else -> error("אין לך הרשאה להשתתף בשיחה הזאת")
+        }
+        client.postgrest["call_signals"].insert(
+            NewCallSignal(
+                callId = call.id,
+                senderId = me,
+                recipientId = recipient,
+                signalType = signalType,
+                payload = payload
+            )
+        )
+    }
+
+    suspend fun loadSignals(callId: String): List<CallSignal> =
+        client.postgrest["call_signals"].select(
+            columns = Columns.list("id, call_id, sender_id, recipient_id, signal_type, payload, created_at")
+        ) {
+            filter {
+                eq("call_id", callId)
+                eq("recipient_id", currentUserId)
+            }
+            order("created_at")
+            limit(300)
+        }.decodeList<CallSignal>()
+
+    suspend fun observeCallSignals(callId: String, onSignals: suspend (List<CallSignal>) -> Unit) {
+        val channel = client.realtime.channel("call-signals-$callId-$currentUserId") {}
+        val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+            table = "call_signals"
+        }
+        try {
+            channel.subscribe()
+            changes.collect { onSignals(loadSignals(callId)) }
+        } finally {
+            channel.unsubscribe()
+        }
+    }
+
+    suspend fun observeIncomingCalls(onCallsChanged: suspend (List<CallSession>) -> Unit) {
+        val channel = client.realtime.channel("incoming-calls-$currentUserId") {}
+        val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+            table = "call_sessions"
+        }
+        try {
+            channel.subscribe()
+            onCallsChanged(incomingCalls())
+            changes.collect { onCallsChanged(incomingCalls()) }
+        } finally {
+            channel.unsubscribe()
+        }
+    }
+}
