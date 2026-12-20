@@ -55,6 +55,17 @@ class PushTokenRepository {
         )
     }
 
+    suspend fun unregisterPushyDevice(token: String) {
+        if (!SupabaseProvider.isConfigured || token.isBlank()) return
+        val userId = client.auth.currentSessionOrNull()?.user?.id ?: return
+        client.postgrest["push_devices"].delete {
+            filter {
+                eq("user_id", userId)
+                eq("pushy_token", token)
+            }
+        }
+    }
+
     suspend fun unregisterCurrentDevice() {
         if (!SupabaseProvider.isConfigured) return
         val userId = client.auth.currentSessionOrNull()?.user?.id ?: return
