@@ -116,6 +116,7 @@ fun ChatScreen(
     var sending by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     var pendingAttachment by remember(conversationId) { mutableStateOf<PendingChatAttachment?>(null) }
+    var attachmentMenuExpanded by remember { mutableStateOf(false) }
     var pendingLocationAction by remember { mutableStateOf("single") }
     var liveLocationJob by remember { mutableStateOf<Job?>(null) }
     var liveLocationMessageId by remember { mutableStateOf<String?>(null) }
@@ -696,23 +697,53 @@ fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TextButton(enabled = !uploading && !sending, onClick = { imagePicker.launch("image/*") }) { Text("🖼") }
-                TextButton(enabled = !uploading && !sending, onClick = { cameraLauncher.launch(null) }) {
-                    Text("📷")
-                }
-                TextButton(enabled = !uploading && !sending, onClick = { attachmentPicker.launch(arrayOf("*/*")) }) {
-                    Text("📎")
-                }
-                TextButton(enabled = !uploading && !sending, onClick = { requestChatLocation(false) }) {
-                    Text("📍")
-                }
-                TextButton(
-                    enabled = !uploading && !sending,
-                    onClick = {
-                        if (liveLocationActive) stopLiveLocationSharing()
-                        else requestChatLocation(true)
+                Box {
+                    TextButton(
+                        enabled = !uploading && !sending,
+                        onClick = { attachmentMenuExpanded = true }
+                    ) { Text("＋") }
+                    DropdownMenu(
+                        expanded = attachmentMenuExpanded,
+                        onDismissRequest = { attachmentMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("בחירת תמונה") },
+                            onClick = {
+                                attachmentMenuExpanded = false
+                                imagePicker.launch("image/*")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("צילום תמונה") },
+                            onClick = {
+                                attachmentMenuExpanded = false
+                                cameraLauncher.launch(null)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("צירוף קובץ") },
+                            onClick = {
+                                attachmentMenuExpanded = false
+                                attachmentPicker.launch(arrayOf("*/*"))
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("שליחת מיקום") },
+                            onClick = {
+                                attachmentMenuExpanded = false
+                                requestChatLocation(false)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (liveLocationActive) "עצירת מיקום בזמן אמת" else "שיתוף מיקום בזמן אמת") },
+                            onClick = {
+                                attachmentMenuExpanded = false
+                                if (liveLocationActive) stopLiveLocationSharing()
+                                else requestChatLocation(true)
+                            }
+                        )
                     }
-                ) { Text(if (liveLocationActive) "עצור מיקום" else "מיקום חי") }
+                }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it.take(4000) },
