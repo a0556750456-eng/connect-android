@@ -95,16 +95,18 @@ eq("id", userId)
     }
 
     private fun normalizePhone(raw: String): String {
-        val compact = raw.trim().replace(Regex("[\\s()-]"), "")
+        // Accept common Israeli input formats and always send E.164 to Supabase.
+        val compact = raw.trim().replace(Regex("[\\s().-]"), "")
         val normalized = when {
             compact.startsWith("+") -> compact
             compact.startsWith("00") -> "+" + compact.drop(2)
-            compact.matches(Regex("^05[0-9]{8}$")) -> "+972" + compact.drop(1)
+            compact.startsWith("972") && compact.length in 11..12 -> "+$compact"
+            compact.startsWith("0") && compact.length in 9..10 -> "+972" + compact.drop(1)
             compact.matches(Regex("^5[0-9]{8}$")) -> "+972" + compact
             else -> compact
         }
         require(normalized.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
-            "יש להזין מספר בפורמט בינלאומי, למשל ‎+972501234567"
+            "יש להזין מספר טלפון תקין, למשל 0501234567 או ‎+972501234567"
         }
         return normalized
     }
