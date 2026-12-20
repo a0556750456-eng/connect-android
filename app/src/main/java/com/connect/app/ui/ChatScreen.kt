@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatMessage
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.GroupMemberSummary
+import com.connect.app.data.GroupPollSummary
 import com.connect.app.data.PeopleRepository
 import com.connect.app.data.PublicProfile
 import kotlinx.coroutines.Dispatchers
@@ -141,6 +142,11 @@ fun ChatScreen(
     var groupBusy by remember { mutableStateOf(false) }
     var groupError by remember { mutableStateOf<String?>(null) }
     var groupSuccess by remember { mutableStateOf<String?>(null) }
+    var groupPolls by remember(conversationId) { mutableStateOf<List<GroupPollSummary>>(emptyList()) }
+    var showCreatePollDialog by remember { mutableStateOf(false) }
+    var pollQuestion by remember { mutableStateOf("") }
+    var pollOptions by remember { mutableStateOf(listOf("", "")) }
+    var pollBusy by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
     var wallpaperKey by remember(conversationId) {
@@ -195,6 +201,7 @@ fun ChatScreen(
         scope.launch {
             try {
                 messages = chatRepository.loadMessages(conversationId)
+                groupPolls = if (isGroup) chatRepository.loadGroupPolls(conversationId) else emptyList()
                 chatRepository.markConversationRead(conversationId)
                 otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
                 errorText = null
@@ -511,6 +518,76 @@ fun ChatScreen(
         )
     }
 
+    if (showCreatePollDialog && isGroup) {
+        AlertDialog(
+            onDismissRequest = { if (!pollBusy) showCreatePollDialog = false },
+            title = { Text("יצירת סקר קבוצתי") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = pollQuestion,
+                        onValueChange = { pollQuestion = it.take(180) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("שאלת הסקר") },
+                        singleLine = false,
+                        maxLines = 3
+                    )
+                    pollOptions.forEachIndexed { index, option ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = option,
+                                onValueChange = { value ->
+                                    pollOptions = pollOptions.toMutableList().also { it[index] = value.take(60) }
+                                },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("אפשרות ${index + 1}") },
+                                singleLine = true
+                            )
+                            if (pollOptions.size > 2) {
+                                TextButton(onClick = {
+                                    pollOptions = pollOptions.filterIndexed { i, _ -> i != index }
+                                }) { Text("הסרה") }
+                            }
+                        }
+                    }
+                    if (pollOptions.size < 8) {
+                        TextButton(onClick = { pollOptions = pollOptions + "" }) { Text("＋ הוספת אפשרות") }
+                    }
+                    Text("אפשר לבחור אפשרות אחת. ניתן לשנות הצבעה כל עוד הסקר פתוח.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (pollBusy) CircularProgressIndicator()
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !pollBusy && pollQuestion.isNotBlank() &&
+                        pollOptions.size in 2..8 && pollOptions.all { it.isNotBlank() },
+                    onClick = {
+                        scope.launch {
+                            pollBusy = true
+                            try {
+                                chatRepository.createGroupPoll(conversationId, pollQuestion, pollOptions)
+                                pollQuestion = ""
+                                pollOptions = listOf("", "")
+                                showCreatePollDialog = false
+                                refreshMessages()
+                            } catch (error: Exception) {
+                                errorText = error.message ?: "יצירת הסקר נכשלה"
+                            } finally { pollBusy = false }
+                        }
+                    }
+                ) { Text("פרסום סקר") }
+            },
+            dismissButton = {
+                TextButton(enabled = !pollBusy, onClick = { showCreatePollDialog = false }) { Text("ביטול") }
+            }
+        )
+    }
+
     if (showGroupManagement && isGroup) {
         AlertDialog(
             onDismissRequest = { if (!groupBusy) showGroupManagement = false },
@@ -640,7 +717,7 @@ fun ChatScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(title, fontWeight = FontWeight.SemiBold)
-                    Text("שיחה אישית")
+                    Text(if (isGroup) "קבוצה" else "שיחה אישית")
                     Text(messages.size.toString() + " הודעות נטענו במכשיר")
                     Text("ההודעות מתעדכנות בזמן אמת כאשר החיבור זמין.")
                 }
@@ -663,7 +740,7 @@ fun ChatScreen(
                 TextButton(onClick = onBack) { Text("‹ חזרה") }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("שיחה אישית", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (isGroup) "קבוצה" else "שיחה אישית", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Box {
                     TextButton(onClick = { menuExpanded = true }) { Text("⋮") }
@@ -671,6 +748,19 @@ fun ChatScreen(
                         DropdownMenuItem(text = { Text("חיפוש בהודעות") }, onClick = { menuExpanded = false; searchOpen = !searchOpen; searchQuery = "" })
                         DropdownMenuItem(text = { Text("שינוי טפט") }, onClick = { menuExpanded = false; showWallpaperPicker = true })
                         DropdownMenuItem(text = { Text("פרטי שיחה") }, onClick = { menuExpanded = false; showConversationDetails = true })
+                        if (isGroup) {
+                            DropdownMenuItem(text = { Text("ניהול קבוצה") }, onClick = {
+                                menuExpanded = false
+                                showGroupManagement = true
+                                loadGroupManagement()
+                            })
+                            DropdownMenuItem(text = { Text("יצירת סקר") }, onClick = {
+                                menuExpanded = false
+                                pollQuestion = ""
+                                pollOptions = listOf("", "")
+                                showCreatePollDialog = true
+                            })
+                        }
                         DropdownMenuItem(text = { Text("רענון הודעות") }, onClick = { menuExpanded = false; refreshMessages() })
                     }
                 }
@@ -729,7 +819,53 @@ fun ChatScreen(
                                 shape = MaterialTheme.shapes.large
                             ) {
                                 Column(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 9.dp)) {
-                                    if (message.messageType == "location" || message.messageType == "live_location" || message.messageType == "live_location_ended") {
+                                    if (message.messageType == "poll") {
+                                        val poll = groupPolls.firstOrNull { it.messageId == message.id }
+                                        Text("📊 סקר קבוצתי", fontWeight = FontWeight.SemiBold)
+                                        Text(message.body, fontWeight = FontWeight.Medium)
+                                        if (poll != null) {
+                                            poll.options.forEachIndexed { index, option ->
+                                                val count = poll.voteCounts.getOrElse(index) { 0 }
+                                                val selected = poll.myOptionIndex == index
+                                                TextButton(
+                                                    enabled = !poll.isClosed,
+                                                    onClick = {
+                                                        scope.launch {
+                                                            try {
+                                                                chatRepository.castGroupPollVote(message.id, index)
+                                                                groupPolls = chatRepository.loadGroupPolls(conversationId)
+                                                                errorText = null
+                                                            } catch (error: Exception) {
+                                                                errorText = error.message ?: "ההצבעה נכשלה"
+                                                            }
+                                                        }
+                                                    }
+                                                ) {
+                                                    Text((if (selected) "✓ " else "") + option + "  ·  " + count)
+                                                }
+                                            }
+                                            Text(
+                                                "סה״כ הצבעות: ${poll.voteCounts.sum()}" +
+                                                    if (poll.isClosed) " · הסקר נסגר" else " · ניתן לשנות הצבעה",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            if (!poll.isClosed && poll.createdBy == myUserId) {
+                                                TextButton(onClick = {
+                                                    scope.launch {
+                                                        try {
+                                                            chatRepository.closeGroupPoll(message.id)
+                                                            groupPolls = chatRepository.loadGroupPolls(conversationId)
+                                                        } catch (error: Exception) {
+                                                            errorText = error.message ?: "סגירת הסקר נכשלה"
+                                                        }
+                                                    }
+                                                }) { Text("סגירת סקר") }
+                                            }
+                                        } else {
+                                            Text("טוען אפשרויות סקר...")
+                                        }
+                                    } else if (message.messageType == "location" || message.messageType == "live_location" || message.messageType == "live_location_ended") {
                                         val coordinates = message.body.split(",")
                                         val lat = coordinates.getOrNull(0)?.toDoubleOrNull()
                                         val lon = coordinates.getOrNull(1)?.toDoubleOrNull()

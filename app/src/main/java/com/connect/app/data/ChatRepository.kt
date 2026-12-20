@@ -97,6 +97,29 @@ private data class GroupMemberRow(
 @Serializable
 private data class GroupDetailsRow(val title: String? = null, val description: String? = null)
 
+@Serializable
+private data class GroupPollRow(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("created_by") val createdBy: String,
+    val options: List<String>,
+    @SerialName("is_closed") val isClosed: Boolean
+)
+
+@Serializable
+private data class GroupPollVoteRow(
+    @SerialName("user_id") val userId: String,
+    @SerialName("option_index") val optionIndex: Int
+)
+
+data class GroupPollSummary(
+    val messageId: String,
+    val createdBy: String,
+    val options: List<String>,
+    val isClosed: Boolean,
+    val voteCounts: List<Int>,
+    val myOptionIndex: Int?
+)
+
 data class ConversationSummary(
     val conversationId: String,
     val displayName: String,
@@ -204,6 +227,64 @@ class ChatRepository {
             put("p_conversation_id", conversationId)
             put("p_user_id", userId)
             put("p_role", role)
+        })
+    }
+
+    suspend fun createGroupPoll(conversationId: String, question: String, options: List<String>): String {
+        val cleanQuestion = question.trim()
+        val cleanOptions = options.map { it.trim() }
+        require(cleanQuestion.length in 1..180) { "השאלה חייבת להכיל 1 עד 180 תווים" }
+        require(cleanOptions.size in 2..8) { "בסקר חייבות להיות 2 עד 8 אפשרויות" }
+        require(cleanOptions.all { it.length in 1..60 }) { "כל אפשרות חייבת להכיל 1 עד 60 תווים" }
+        require(cleanOptions.map { it.lowercase() }.distinct().size == cleanOptions.size) { "אין להוסיף אפשרויות כפולות" }
+        return client.postgrest.rpc("create_group_poll", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_question", cleanQuestion)
+            put("p_options", buildJsonArray { cleanOptions.forEach { add(JsonPrimitive(it)) } })
+        }).decodeAs<String>()
+    }
+
+    suspend fun loadGroupPolls(conversationId: String): List<GroupPollSummary> {
+        val polls = client.postgrest["group_polls"].select(
+            columns = Columns.list("message_id, created_by, options, is_closed")
+        ) {
+            filter { eq("conversation_id", conversationId) }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+            limit(100)
+        }.decodeList<GroupPollRow>()
+        val currentUser = currentUserId()
+        return polls.map { poll ->
+            val votes = client.postgrest["group_poll_votes"].select(
+                columns = Columns.list("user_id, option_index")
+            ) {
+                filter { eq("message_id", poll.messageId) }
+                limit(500)
+            }.decodeList<GroupPollVoteRow>()
+            val counts = MutableList(poll.options.size) { 0 }
+            votes.forEach { vote ->
+                if (vote.optionIndex in counts.indices) counts[vote.optionIndex]++
+            }
+            GroupPollSummary(
+                messageId = poll.messageId,
+                createdBy = poll.createdBy,
+                options = poll.options,
+                isClosed = poll.isClosed,
+                voteCounts = counts,
+                myOptionIndex = votes.firstOrNull { it.userId == currentUser }?.optionIndex
+            )
+        }
+    }
+
+    suspend fun castGroupPollVote(messageId: String, optionIndex: Int) {
+        client.postgrest.rpc("cast_group_poll_vote", buildJsonObject {
+            put("p_message_id", messageId)
+            put("p_option_index", optionIndex)
+        })
+    }
+
+    suspend fun closeGroupPoll(messageId: String) {
+        client.postgrest.rpc("close_group_poll", buildJsonObject {
+            put("p_message_id", messageId)
         })
     }
 
