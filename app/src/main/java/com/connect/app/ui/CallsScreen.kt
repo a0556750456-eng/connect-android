@@ -14,6 +14,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.webrtc.PeerConnection
@@ -47,6 +50,21 @@ fun CallsScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var appResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> appResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> appResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val repository = remember { CallRepository() }
     val scope = rememberCoroutineScope()
     var incoming by remember { mutableStateOf<List<CallSession>>(emptyList()) }
@@ -210,7 +228,8 @@ fun CallsScreen(
         )
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(visible, appResumed) {
+        if (!visible || !appResumed) return@LaunchedEffect
         runCatching { repository.observeIncomingCalls { incoming = it } }
             .onFailure { message = if (it.message.orEmpty().contains("Unable to resolve host", ignoreCase = true) || it.message.orEmpty().contains("UnknownHostException", ignoreCase = true)) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב." else "בדיקת שיחות נכנסות נכשלה. נסה לרענן." }
     }
@@ -237,7 +256,7 @@ fun CallsScreen(
     // Audible call feedback: ringtone for the receiver and ringback for the caller.
     val myUserId = repository.currentUserId().orEmpty()
     DisposableEffect(incoming.isNotEmpty(), active?.id, busy) {
-        if (incoming.isNotEmpty() && active == null && !busy) CallAudioFeedback.startIncoming(context)
+        if (visible && appResumed && incoming.isNotEmpty() && active == null && !busy) CallAudioFeedback.startIncoming(context)
         else CallAudioFeedback.stopIncoming()
         onDispose { CallAudioFeedback.stopIncoming() }
     }
