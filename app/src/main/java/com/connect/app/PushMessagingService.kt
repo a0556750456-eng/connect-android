@@ -58,6 +58,7 @@ class PushMessagingService : FirebaseMessagingService() {
             .setCategory(if (isCall) NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setTimeoutAfter(if (isCall) 90_000L else 48L * 60L * 60L * 1000L)
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
 
         if (isCall) {
