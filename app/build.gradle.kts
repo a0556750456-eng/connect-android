@@ -88,6 +88,7 @@ dependencies {
     implementation("io.github.jan-tennert.supabase:storage-kt")
     implementation("io.github.jan-tennert.supabase:realtime-kt")
     implementation("io.ktor:ktor-client-android:3.0.3")
+    implementation("io.github.webrtc-sdk:android:150.7871.10")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
