@@ -1,5 +1,8 @@
 package com.connect.app.ui
 
+import android.content.Intent
+import android.provider.Settings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -384,6 +387,16 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     showCalls = false
                     showConversations = false
                 }
+            )
+        } else if (showProfile && settingsCategory == "notifications") {
+            NotificationSettingsScreen(
+                modifier = Modifier.padding(innerPadding),
+                onBack = { settingsCategory = null }
+            )
+        } else if (showProfile && settingsCategory == "privacy") {
+            PermissionSettingsScreen(
+                modifier = Modifier.padding(innerPadding),
+                onBack = { settingsCategory = null }
             )
         } else if (showProfile && settingsCategory != null && settingsCategory !in listOf("profile", "account")) {
             PlaceholderSectionScreen(
@@ -993,4 +1006,123 @@ private fun readLimitedBytes(input: InputStream, maxBytes: Int): ByteArray {
         output.write(buffer, 0, count)
     }
     return output.toByteArray()
+}
+
+
+@Composable
+private fun NotificationSettingsScreen(
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("חזרה") }
+            Text("התראות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            "ניהול ההתראות מתבצע דרך הגדרות Android, כדי שהבחירות יישמרו גם כשהאפליקציה סגורה.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("כל ההתראות", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("הפעלה או חסימה של התראות Connect במכשיר.")
+                Button(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        }
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("פתיחת הגדרות ההתראות") }
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("התראות הודעות", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("בחירת צליל, רטט והצגה עבור הודעות חדשות.")
+                TextButton(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            putExtra(Settings.EXTRA_CHANNEL_ID, "connect_messages")
+                        }
+                        context.startActivity(intent)
+                    }
+                ) { Text("הגדרות התראות הודעות") }
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("התראות שיחות", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("בחירת צליל, רטט והצגה עבור שיחות נכנסות.")
+                TextButton(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            putExtra(Settings.EXTRA_CHANNEL_ID, "connect_calls")
+                        }
+                        context.startActivity(intent)
+                    }
+                ) { Text("הגדרות התראות שיחות") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionSettingsScreen(
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("חזרה") }
+            Text("פרטיות והרשאות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            "אפשר לבדוק ולשנות כאן את הרשאות Connect דרך בקרת ההרשאות של Android.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("הרשאות האפליקציה", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("מיקרופון, מצלמה, אנשי קשר והרשאות נוספות.")
+                Button(
+                    onClick = {
+                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = android.net.Uri.parse("package:" + context.packageName)
+                        }
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("פתיחת הרשאות Android") }
+            }
+        }
+    }
 }
