@@ -142,11 +142,16 @@ private fun ConnectApp(
     ) { showNotificationPermissionDialog = false }
 
     LaunchedEffect(signedInEmail) {
-        if (signedInEmail != null &&
-            Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            showNotificationPermissionDialog = true
+        if (signedInEmail != null) {
+            // Register both Pushy and FCM tokens whenever a signed-in session is
+            // restored or a user signs in. Without this, the backend has no
+            // delivery address for this installation while the app is closed.
+            PushTokenSync.sync(context)
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                showNotificationPermissionDialog = true
+            }
         }
     }
 
