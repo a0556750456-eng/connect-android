@@ -176,13 +176,18 @@ class CallRepository {
 
     suspend fun observeIncomingCalls(onCallsChanged: suspend (List<CallSession>) -> Unit) {
         val channel = client.realtime.channel("incoming-calls-$currentUserId") {}
-        val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+        val inserts = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+            table = "call_sessions"
+        }
+        val updates = channel.postgresChangeFlow<PostgresAction.Update>(schema = "public") {
             table = "call_sessions"
         }
         try {
             channel.subscribe()
             onCallsChanged(incomingCalls())
-            changes.collect { onCallsChanged(incomingCalls()) }
+            kotlinx.coroutines.flow.merge(inserts, updates).collect {
+                onCallsChanged(incomingCalls())
+            }
         } finally {
             channel.unsubscribe()
         }
