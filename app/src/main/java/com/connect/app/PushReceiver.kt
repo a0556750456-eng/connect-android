@@ -1,9 +1,12 @@
 package com.connect.app
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
@@ -16,7 +19,9 @@ class PushReceiver : BroadcastReceiver() {
             return
         }
         if (type != "message" && type != "call") return
+
         val isCall = type == "call"
+        ensureNotificationChannels(context)
         val title = intent.getStringExtra("notification_title") ?: if (isCall) "שיחה נכנסת" else "קונקט"
         val body = intent.getStringExtra("notification_body") ?: if (isCall) "יש לך שיחה נכנסת" else "קיבלת הודעה חדשה"
         val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -49,5 +54,17 @@ class PushReceiver : BroadcastReceiver() {
         } catch (_: SecurityException) {
             // Notification permission may not have been granted yet.
         }
+    }
+
+    private fun ensureNotificationChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val messages = NotificationChannel(
+            "connect_messages", "הודעות", NotificationManager.IMPORTANCE_HIGH
+        ).apply { description = "התראות על הודעות חדשות" }
+        val calls = NotificationChannel(
+            "connect_calls", "שיחות", NotificationManager.IMPORTANCE_HIGH
+        ).apply { description = "התראות על שיחות נכנסות" }
+        manager.createNotificationChannels(listOf(messages, calls))
     }
 }
