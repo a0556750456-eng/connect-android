@@ -302,6 +302,45 @@ fun CallsScreen(
 
     BackHandler(enabled = active != null) { endCall() }
 
+    // Show incoming calls immediately and prominently, not only in the call list.
+    val prominentIncomingCall = incoming.firstOrNull()
+    if (active == null && prominentIncomingCall != null) {
+        val caller = contacts.firstOrNull { it.id == prominentIncomingCall.callerId }
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("שיחה נכנסת") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(caller?.displayName ?: "איש קשר מתקשר אליך")
+                    Text(if (prominentIncomingCall.mediaType == "video") "שיחת וידאו" else "שיחה קולית")
+                }
+            },
+            confirmButton = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        enabled = !busy,
+                        onClick = { requestAccept(prominentIncomingCall) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("ענה לשיחה") }
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = {
+                            scope.launch {
+                                runCatching { repository.sendSignal(prominentIncomingCall, "reject") }
+                                runCatching { repository.setCallStatus(prominentIncomingCall.id, "rejected") }
+                                incoming = incoming.filterNot { it.id == prominentIncomingCall.id }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("דחה שיחה") }
+                }
+            }
+        )
+    }
+
     if (active != null) {
         val call = active!!
         val myId = repository.currentUserId().orEmpty()
@@ -338,7 +377,14 @@ fun CallsScreen(
                     Text(if (speakerOn) "רמקול" else "שמע רגיל")
                 }
             }
-            Button(onClick = { endCall() }, modifier = Modifier.fillMaxWidth()) { Text("סיום שיחה") }
+            Button(
+                onClick = { endCall() },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) { Text("ניתוק שיחה") }
         }
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
