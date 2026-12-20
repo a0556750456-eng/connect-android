@@ -23,10 +23,11 @@ import androidx.compose.ui.unit.dp
 fun PlaceholderSectionScreen(
     title: String,
     subtitle: String,
-    sections: List<String>
+    sections: List<String>,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
         Column(
