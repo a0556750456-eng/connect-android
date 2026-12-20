@@ -1,6 +1,7 @@
 package com.connect.app
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -43,18 +44,30 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.connect.app.data.AuthRepository
 import com.connect.app.data.SupabaseProvider
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.handleDeeplinks
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (SupabaseProvider.isConfigured) {
+            SupabaseProvider.client.handleDeeplinks(intent)
+        }
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MaterialTheme {
                     ConnectApp()
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (SupabaseProvider.isConfigured) {
+            SupabaseProvider.client.handleDeeplinks(intent)
         }
     }
 }
@@ -245,6 +258,30 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
         ) {
             if (busy) CircularProgressIndicator()
             else Text(if (isRegister) "יצירת חשבון" else "התחברות")
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = {
+                busy = true
+                message = null
+                scope.launch {
+                    try {
+                        repository.signInWithGoogle()
+                        message = "נפתח מסך Google. לאחר האישור תחזור לכאן אוטומטית."
+                        isError = false
+                    } catch (error: Exception) {
+                        message = error.message?.take(220) ?: "לא הצלחנו להתחבר באמצעות Google. נסה שוב."
+                        isError = true
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("המשך באמצעות Google")
         }
 
         TextButton(
