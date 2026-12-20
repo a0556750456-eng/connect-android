@@ -296,6 +296,11 @@ fun ChatScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
             scope.launch {
                 uploading = true
                 try {
@@ -327,6 +332,13 @@ fun ChatScreen(
                     uploading = false
                 }
             }
+        }
+    }
+
+    LaunchedEffect(appResumed) {
+        if (!appResumed) {
+            liveLocationJob?.cancel()
+            liveLocationJob = null
         }
     }
 
@@ -763,8 +775,12 @@ private suspend fun getCurrentChatLocation(context: Context): Location? {
                 runCatching { manager.removeUpdates(listener) }
             }
             try {
-                val providers = manager.getProviders(true).filter {
-                    it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
+                val providers = manager.getProviders(true).filter { provider ->
+                    if (fine) {
+                        provider == LocationManager.GPS_PROVIDER || provider == LocationManager.NETWORK_PROVIDER
+                    } else {
+                        provider == LocationManager.NETWORK_PROVIDER
+                    }
                 }
                 if (providers.isEmpty()) {
                     if (continuation.isActive) continuation.resume(null)
@@ -774,6 +790,7 @@ private suspend fun getCurrentChatLocation(context: Context): Location? {
                     }
                 }
             } catch (error: SecurityException) {
+                runCatching { manager.removeUpdates(listener) }
                 if (continuation.isActive) continuation.resume(null)
             }
         }
