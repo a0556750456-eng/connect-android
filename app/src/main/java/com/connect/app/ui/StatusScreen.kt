@@ -4,10 +4,16 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,13 +25,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.connect.app.data.PublicProfile
+import com.connect.app.data.PeopleRepository
 import com.connect.app.data.StatusItem
 import com.connect.app.data.StatusRepository
 import com.connect.app.data.StatusUpdate
@@ -63,13 +68,19 @@ fun StatusScreen(
 ) {
     val context = LocalContext.current
     val repository = remember { StatusRepository() }
+    val peopleRepository = remember { PeopleRepository() }
+    val currentUserId = remember { repository.currentUserId() }
     val scope = rememberCoroutineScope()
     var statuses by remember { mutableStateOf<List<StatusItem>>(emptyList()) }
+    var myProfile by remember { mutableStateOf<PublicProfile?>(null) }
     var caption by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
-    var selectedStatus by remember { mutableStateOf<StatusItem?>(null) }
+    var viewingGroups by remember { mutableStateOf<List<List<StatusItem>>>(emptyList()) }
+    var viewingGroupIndex by remember { mutableStateOf(0) }
+    var viewingStatuses by remember { mutableStateOf<List<StatusItem>?>(null) }
+    var viewingIndex by remember { mutableStateOf(0) }
     var forwardingStatus by remember { mutableStateOf<StatusUpdate?>(null) }
     var showComposer by remember { mutableStateOf(false) }
     var audienceMode by remember { mutableStateOf("contacts") }
@@ -90,6 +101,15 @@ fun StatusScreen(
                 errorText = error.message ?: "לא ניתן לטעון סטטוסים"
             } finally {
                 loading = false
+            }
+        }
+    }
+
+    fun markViewed(item: StatusItem) {
+        scope.launch {
+            runCatching { repository.markViewed(item.update.id) }
+            statuses = statuses.map { current ->
+                if (current.update.id == item.update.id) current.copy(viewedByMe = true) else current
             }
         }
     }
@@ -125,7 +145,10 @@ fun StatusScreen(
         if (uri != null) publishMedia(uri)
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        myProfile = runCatching { peopleRepository.myProfile() }.getOrNull()
+    }
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -140,22 +163,6 @@ fun StatusScreen(
             TextButton(onClick = { refresh() }, enabled = !loading) { Text("רענון") }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("הסטטוס שלך", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("שתף משהו חדש עם אנשי הקשר", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                OutlinedButton(onClick = { showComposer = true }, enabled = !busy) {
-                    Text("הוספת עדכון")
-                }
-            }
-        }
-
         errorText?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
@@ -167,68 +174,117 @@ fun StatusScreen(
             ) { CircularProgressIndicator(modifier = Modifier.size(22.dp)) }
         }
 
-        Text("עדכונים אחרונים", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        if (!loading && statuses.isEmpty()) {
-            Text("עדיין אין סטטוסים. אפשר לפרסם את הראשון שלך.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val groupedStatuses = statuses
+            .groupBy { it.update.authorId }
+            .map { (_, items) -> items.sortedBy { it.update.createdAt } }
+            .sortedByDescending { group -> group.last().update.createdAt }
+
+        if (!loading && groupedStatuses.isEmpty()) {
+            Text("עדיין אין עדכונים. אפשר לפרסם את הראשון שלך.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            statuses.forEach { item ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        selectedStatus = item
-                        scope.launch { runCatching { repository.markViewed(item.update.id) } }
-                    }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            groupedStatuses.forEach { group ->
+                val latest = group.last()
+                val author = latest.author
+                val isMine = latest.update.authorId == currentUserId
+                val hasUnseen = group.any { !it.viewedByMe }
+                Column(
+                    modifier = Modifier.width(76.dp).clickable {
+                        val firstUnseen = group.indexOfFirst { !it.viewedByMe }
+                        viewingIndex = if (firstUnseen >= 0) firstUnseen else 0
+                        viewingGroups = groupedStatuses
+                        viewingGroupIndex = groupedStatuses.indexOf(group)
+                        viewingStatuses = group
+                        markViewed(group[viewingIndex])
+                    },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Box(
+                        modifier = Modifier.size(68.dp).border(
+                            width = 2.5.dp,
+                            color = if (hasUnseen) Color(0xFF20B86A) else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape
+                        ).padding(4.dp)
                     ) {
-                        if (item.mediaUrl != null && item.update.mediaType == "image") {
+                        val avatar = remember(author?.avatarPath) {
+                            peopleRepository.avatarUrl(author?.avatarPath)
+                        }
+                        if (avatar != null) {
                             AsyncImage(
-                                model = item.mediaUrl,
-                                contentDescription = "תצוגה מקדימה של סטטוס",
-                                modifier = Modifier.size(54.dp).clip(CircleShape)
-                                    .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                                model = avatar,
+                                contentDescription = author?.displayName ?: "תמונת פרופיל",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
                                 contentScale = ContentScale.Crop
                             )
                         } else {
                             Surface(
-                                modifier = Modifier.size(54.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                                modifier = Modifier.fillMaxSize(),
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer
+                                color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Icon(
-                                        if (item.update.mediaType == "video") Icons.Filled.Videocam else Icons.Filled.Description,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        (author?.displayName?.firstOrNull()?.toString() ?: "?"),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
                         }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                item.author?.displayName?.ifBlank { "משתמש Connect" } ?: "משתמש Connect",
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                item.update.textContent.ifBlank {
-                                    if (item.update.mediaType == "video") "סרטון" else if (item.update.mediaType == "image") "תמונה" else "סטטוס"
-                                },
-                                maxLines = 1,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                if (item.viewedByMe) "נצפה" else "חדש",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Text("פתיחה", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                     }
+                    Text(
+                        if (isMine) "הסטטוס שלי" else author?.displayName?.ifBlank { "איש קשר" } ?: "איש קשר",
+                        maxLines = 1,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+            if (groupedStatuses.none { it.first().update.authorId == currentUserId }) {
+                Column(
+                    modifier = Modifier.width(76.dp).clickable { showComposer = true },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(modifier = Modifier.size(68.dp)) {
+                        val myAvatar = remember(myProfile?.avatarPath) {
+                            peopleRepository.avatarUrl(myProfile?.avatarPath)
+                        }
+                        if (myAvatar != null) {
+                            AsyncImage(
+                                model = myAvatar,
+                                contentDescription = "תמונת הפרופיל שלי",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                    .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Surface(
+                                modifier = Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(myProfile?.displayName?.take(1) ?: "+", style = MaterialTheme.typography.headlineMedium)
+                                }
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.size(22.dp).align(Alignment.BottomEnd)
+                                .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("+", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                    Text("הסטטוס שלי", maxLines = 1, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -341,55 +397,142 @@ fun StatusScreen(
         )
     }
 
-    selectedStatus?.let { item ->
-        AlertDialog(
-            onDismissRequest = { selectedStatus = null },
-            title = { Text(item.author?.displayName ?: "סטטוס") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (item.update.mediaType == "image" && item.mediaUrl != null) {
-                        AsyncImage(
-                            model = item.mediaUrl,
-                            contentDescription = "תמונה בסטטוס",
-                            modifier = Modifier.fillMaxWidth().height(280.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                    } else if (item.update.mediaType == "video" && item.mediaUrl != null) {
-                        Button(onClick = {
-                            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(Uri.parse(item.mediaUrl), "video/*")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            })
-                        }) { Text("הפעלת הסרטון") }
+    viewingStatuses?.let { sequence ->
+        val item = sequence.getOrNull(viewingIndex)
+        if (item == null) {
+            viewingStatuses = null
+        } else {
+            Dialog(
+                onDismissRequest = { viewingStatuses = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxSize().background(Color.Black)
+                ) {
+                    val avatar = remember(item.author?.avatarPath) {
+                        peopleRepository.avatarUrl(item.author?.avatarPath)
                     }
-                    if (item.update.textContent.isNotBlank()) Text(item.update.textContent)
-                    Text("תוקף עד: ${item.update.expiresAt}", style = MaterialTheme.typography.labelSmall)
-                    if (item.update.authorId == repository.currentUserId()) {
-                        Text("צפיות: ${item.viewerCount}", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { forwardingStatus = item.update; selectedStatus = null }) {
-                    Text("העברה לאיש קשר")
-                }
-            },
-            dismissButton = {
-                Row {
-                    if (item.update.authorId == repository.currentUserId()) {
-                        TextButton(onClick = {
-                            scope.launch {
-                                runCatching { repository.deleteStatus(item.update) }
-                                    .onFailure { errorText = it.message ?: "לא ניתן למחוק את הסטטוס" }
-                                selectedStatus = null
-                                refresh()
+                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            sequence.forEachIndexed { index, _ ->
+                                Box(
+                                    modifier = Modifier.weight(1f).height(3.dp)
+                                        .background(if (index <= viewingIndex) Color.White else Color.DarkGray)
+                                )
                             }
-                        }) { Text("מחיקה") }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (avatar != null) {
+                                AsyncImage(
+                                    model = avatar,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(38.dp).clip(CircleShape),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Surface(modifier = Modifier.size(38.dp), shape = CircleShape, color = Color.DarkGray) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(item.author?.displayName?.take(1) ?: "?", color = Color.White)
+                                    }
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(item.author?.displayName ?: "סטטוס", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text(item.update.createdAt, color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                            }
+                            TextButton(onClick = { viewingStatuses = null }) { Text("סגירה", color = Color.White) }
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            when {
+                                item.update.mediaType == "image" && item.mediaUrl != null -> AsyncImage(
+                                    model = item.mediaUrl,
+                                    contentDescription = "תמונה בסטטוס",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Fit
+                                )
+                                item.update.mediaType == "video" && item.mediaUrl != null -> Button(onClick = {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(Uri.parse(item.mediaUrl), "video/*")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    })
+                                }) { Text("הפעלת הסרטון") }
+                                item.update.textContent.isNotBlank() -> Text(
+                                    item.update.textContent,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.headlineMedium
+                                )
+                                else -> Text("לא ניתן להציג את העדכון", color = Color.White)
+                            }
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                Box(
+                                    modifier = Modifier.weight(1f).fillMaxHeight().clickable {
+                                        if (viewingIndex > 0) {
+                                            viewingIndex--
+                                            markViewed(sequence[viewingIndex])
+                                        } else if (viewingGroupIndex > 0) {
+                                            viewingGroupIndex--
+                                            val previousGroup = viewingGroups[viewingGroupIndex]
+                                            viewingStatuses = previousGroup
+                                            viewingIndex = previousGroup.lastIndex
+                                            markViewed(previousGroup[viewingIndex])
+                                        }
+                                    }
+                                )
+                                Box(
+                                    modifier = Modifier.weight(1f).fillMaxHeight().clickable {
+                                        if (viewingIndex < sequence.lastIndex) {
+                                            viewingIndex++
+                                            markViewed(sequence[viewingIndex])
+                                        } else if (viewingGroupIndex < viewingGroups.lastIndex) {
+                                            viewingGroupIndex++
+                                            val nextGroup = viewingGroups[viewingGroupIndex]
+                                            val firstUnseen = nextGroup.indexOfFirst { !it.viewedByMe }
+                                            viewingIndex = if (firstUnseen >= 0) firstUnseen else 0
+                                            viewingStatuses = nextGroup
+                                            markViewed(nextGroup[viewingIndex])
+                                        } else {
+                                            viewingStatuses = null
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        if (item.update.textContent.isNotBlank() && item.update.mediaType != "text") {
+                            Text(item.update.textContent, color = Color.White, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (item.update.authorId == currentUserId) {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        runCatching { repository.deleteStatus(item.update) }
+                                            .onFailure { errorText = it.message ?: "לא ניתן למחוק את הסטטוס" }
+                                        viewingStatuses = null
+                                        refresh()
+                                    }
+                                }) { Text("מחיקה", color = Color.White) }
+                                Text("צפיות: ${item.viewerCount}", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                            } else {
+                                TextButton(onClick = {
+                                    forwardingStatus = item.update
+                                    viewingStatuses = null
+                                }) { Text("העברה", color = Color.White) }
+                            }
+                            Text("${viewingIndex + 1} / ${sequence.size}", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
-                    TextButton(onClick = { selectedStatus = null }) { Text("סגירה") }
                 }
             }
-        )
+        }
     }
 
     forwardingStatus?.let { status ->
