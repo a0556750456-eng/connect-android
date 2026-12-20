@@ -43,12 +43,21 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var busy by remember { mutableStateOf(true) }
     var searching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var displayName by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
+    var savingProfile by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
             busy = true
             try {
                 profile = repository.myProfile()
+                profile?.let {
+                    displayName = it.displayName
+                    username = it.username.orEmpty()
+                    bio = it.bio
+                }
                 contacts = repository.contacts()
                 message = null
             } catch (error: Exception) {
@@ -87,6 +96,53 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                         if (it.bio.isNotBlank()) Text(it.bio)
                     }
                 }
+            }
+
+            Text("עריכת הפרופיל", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = displayName,
+                onValueChange = { displayName = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("שם לתצוגה") }
+            )
+            OutlinedTextField(
+                value = username,
+                onValueChange = { username = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' }.lowercase() },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("שם משתמש") },
+                placeholder = { Text("3–24 תווים באנגלית, מספרים או _") }
+            )
+            OutlinedTextField(
+                value = bio,
+                onValueChange = { bio = it.take(160) },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                label = { Text("אודות") }
+            )
+            Button(
+                onClick = {
+                    scope.launch {
+                        savingProfile = true
+                        try {
+                            repository.updateMyProfile(displayName, username, bio)
+                            profile = repository.myProfile()
+                            message = "הפרופיל נשמר בהצלחה"
+                        } catch (error: Exception) {
+                            message = if (error.message.orEmpty().contains("duplicate", true)) {
+                                "שם המשתמש כבר תפוס. בחר שם אחר."
+                            } else error.message ?: "לא הצלחנו לשמור את הפרופיל"
+                        } finally {
+                            savingProfile = false
+                        }
+                    }
+                },
+                enabled = !savingProfile,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (savingProfile) CircularProgressIndicator()
+                else Text("שמירת פרופיל")
             }
 
             Text("חיפוש משתמשים", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
