@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,12 +35,14 @@ import kotlinx.coroutines.launch
 fun ConversationsScreen(
     chatRepository: ChatRepository,
     onOpenConversation: (ConversationSummary) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNewChat: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     var conversations by remember { mutableStateOf<List<ConversationSummary>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var searchText by remember { mutableStateOf("") }
 
     fun refresh() {
         scope.launch {
@@ -66,10 +69,21 @@ fun ConversationsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("השיחות שלי", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ההודעות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("השיחות וההודעות שלך", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = onNewChat) { Text("שיחה חדשה") }
                 TextButton(onClick = { refresh() }) { Text("רענון") }
             }
+
+            OutlinedTextField(
+                value = searchText,
+                onValueChange = { searchText = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("חיפוש בשיחות") }
+            )
 
             if (loading) {
                 Column(
@@ -91,7 +105,7 @@ fun ConversationsScreen(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(conversations, key = { it.conversationId }) { conversation ->
+                    items(conversations.filter { it.displayName.contains(searchText, ignoreCase = true) || it.lastMessage.contains(searchText, ignoreCase = true) }, key = { it.conversationId }) { conversation ->
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable { onOpenConversation(conversation) },
                             color = MaterialTheme.colorScheme.surfaceVariant,
