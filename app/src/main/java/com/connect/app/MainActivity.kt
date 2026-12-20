@@ -4,28 +4,53 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import com.connect.app.data.AuthRepository
+import com.connect.app.data.SupabaseProvider
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
-                ConnectApp()
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MaterialTheme {
+                    ConnectApp()
+                }
             }
         }
     }
@@ -34,40 +59,200 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConnectApp() {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
-    ) {
-        Scaffold(
-            topBar = {
-                CenterAlignedTopAppBar(
-                    title = {
-                        Text("Connect", fontWeight = FontWeight.Bold)
+    val repository = remember { AuthRepository() }
+    val scope = rememberCoroutineScope()
+    var signedInEmail by remember { mutableStateOf<String?>(null) }
+    var checkingSession by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        if (SupabaseProvider.isConfigured) {
+            runCatching { repository.currentEmail() }.onSuccess { signedInEmail = it }
+        }
+        checkingSession = false
+    }
+
+    Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text("Connect", fontWeight = FontWeight.Bold) }
+            )
+        }
+    ) { padding ->
+        Surface(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            when {
+                !SupabaseProvider.isConfigured -> ConfigurationNotice()
+                checkingSession -> Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) { CircularProgressIndicator() }
+                signedInEmail != null -> SignedInHome(
+                    email = signedInEmail.orEmpty(),
+                    onSignOut = {
+                        scope.launch {
+                            runCatching { repository.signOut() }
+                            signedInEmail = null
+                        }
                     }
                 )
-            }
-        ) { padding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "ברוכים הבאים ל־Connect",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "הבסיס לאפליקציית התקשורת שלך מוכן להתחלה.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+                else -> AuthScreen(
+                    onAuthenticated = { signedInEmail = repository.currentEmail() }
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun ConfigurationNotice() {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("Connect מתחברת לשרת", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Text("כדי להפעיל הרשמה והתחברות, יש להוסיף את כתובת Supabase ואת המפתח הציבורי לקובץ local.properties. אין להכניס למאגר מפתח secret או service_role.")
+    }
+}
+
+@Composable
+private fun AuthScreen(onAuthenticated: () -> Unit) {
+    val repository = remember { AuthRepository() }
+    val scope = rememberCoroutineScope()
+    var isRegister by remember { mutableStateOf(false) }
+    var displayName by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            if (isRegister) "פתיחת חשבון חדש" else "טוב לראות אותך",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (isRegister) "יוצרים חשבון כדי להתחיל לדבר" else "מתחברים לחשבון Connect",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(24.dp))
+
+        if (isRegister) {
+            OutlinedTextField(
+                value = displayName,
+                onValueChange = { displayName = it; message = null },
+                label = { Text("שם לתצוגה") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+
+        OutlinedTextField(
+            value = email,
+            onValueChange = { email = it; message = null },
+            label = { Text("כתובת אימייל") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it; message = null },
+            label = { Text("סיסמה") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(18.dp))
+
+        Button(
+            onClick = {
+                val valid = email.contains("@") && password.length >= 8 &&
+                    (!isRegister || displayName.isNotBlank())
+                if (!valid) {
+                    message = "בדוק את הפרטים. הסיסמה צריכה להכיל לפחות 8 תווים."
+                    isError = true
+                } else {
+                    busy = true
+                    message = null
+                    scope.launch {
+                        try {
+                            if (isRegister) {
+                                repository.signUp(displayName, email, password)
+                                if (repository.hasSession()) {
+                                    onAuthenticated()
+                                } else {
+                                    message = "החשבון נוצר. בדוק את תיבת האימייל ואשר את כתובתך, ואז התחבר."
+                                    isError = false
+                                }
+                            } else {
+                                repository.signIn(email, password)
+                                onAuthenticated()
+                            }
+                        } catch (error: Exception) {
+                            message = error.message?.take(220) ?: "לא הצלחנו להשלים את הפעולה. נסה שוב."
+                            isError = true
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (busy) CircularProgressIndicator()
+            else Text(if (isRegister) "יצירת חשבון" else "התחברות")
+        }
+
+        TextButton(
+            onClick = {
+                isRegister = !isRegister
+                message = null
+            },
+            enabled = !busy
+        ) {
+            Text(if (isRegister) "כבר יש לך חשבון? להתחברות" else "אין לך חשבון? הרשמה")
+        }
+
+        message?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                it,
+                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+}
+
+@Composable
+private fun SignedInHome(email: String, onSignOut: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("התחברת בהצלחה", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(email)
+        Spacer(Modifier.height(24.dp))
+        Text("בסיס החשבון מוכן. מסך השיחות יתווסף בשלב הבא.")
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onSignOut) { Text("התנתקות") }
     }
 }
