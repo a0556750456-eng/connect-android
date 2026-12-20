@@ -76,7 +76,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
 @Composable
-fun PeopleScreen(onSignOut: () -> Unit) {
+fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
     val repository = remember { PeopleRepository() }
     val authRepository = remember { AuthRepository() }
     val chatRepository = remember { ChatRepository() }
@@ -393,7 +393,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 modifier = Modifier.padding(innerPadding),
                 onBack = { settingsCategory = null }
             )
-        } else if (showProfile && settingsCategory == "privacy") {
+        } else if (showProfile && settingsCategory == "appearance") {\n            AppearanceSettingsScreen(\n                onBack = { settingsCategory = null },\n                onDarkThemeChange = onDarkThemeChange\n            )\n        } else if (showProfile && settingsCategory == "privacy") {
             PermissionSettingsScreen(
                 modifier = Modifier.padding(innerPadding),
                 onBack = { settingsCategory = null }
@@ -416,7 +416,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     "calls" -> listOf("הגדרות שיחה", "מדיה בשיחות", "גיבוי שיחות")
                     "notifications" -> listOf("התראות הודעות", "צלילים", "התראות שיחות")
                     "storage" -> listOf("שימוש באחסון", "הורדת מדיה", "שימוש בנתונים")
-                    "appearance" -> listOf("שפת האפליקציה", "מצב בהיר או כהה", "גודל טקסט")
+                    "appearance" -> listOf("שפת האפליקציה", "גודל טקסט")
                     "devices" -> listOf("רשימת מכשירים מקושרים — עדיין לא זמינה", "קישור מכשיר חדש — עדיין לא זמין", "ניתוק מכשירים מרחוק — עדיין לא זמין")
                     "help" -> listOf("מרכז עזרה — עדיין לא זמין", "דיווח על בעיה", "מידע על Connect")
                     else -> listOf("הגדרות כלליות", "אפשרויות נוספות")
