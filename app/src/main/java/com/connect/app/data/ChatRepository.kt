@@ -3,7 +3,6 @@ package com.connect.app.data
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.realtime.PostgresAction
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerialName
 import java.time.Instant
 import kotlinx.serialization.Serializable
@@ -34,7 +33,8 @@ private data class NewChatMessage(
 @Serializable
 private data class ConversationMemberRow(
     @SerialName("conversation_id") val conversationId: String,
-    @SerialName("user_id") val userId: String
+    @SerialName("user_id") val userId: String,
+    @SerialName("last_read_at") val lastReadAt: String? = null
 )
 
 @Serializable
@@ -50,12 +50,18 @@ private data class LatestMessageRow(
     @SerialName("created_at") val createdAt: String
 )
 
+@Serializable
+private data class UnreadMessageRow(
+    @SerialName("sender_id") val senderId: String
+)
+
 data class ConversationSummary(
     val conversationId: String,
     val displayName: String,
     val username: String?,
     val lastMessage: String,
-    val lastMessageAt: String?
+    val lastMessageAt: String?,
+    val unreadCount: Int = 0
 )
 
 class ChatRepository {
@@ -76,7 +82,7 @@ class ChatRepository {
     suspend fun loadConversations(): List<ConversationSummary> {
         val userId = currentUserId()
         val memberships = client.postgrest["conversation_members"].select(
-            columns = Columns.list("conversation_id, user_id")
+            columns = Columns.list("conversation_id, user_id, last_read_at")
         ) {
             eq("user_id", userId)
             limit(200)
@@ -116,25 +122,46 @@ class ChatRepository {
                     limit(1)
                 }.decodeList<LatestMessageRow>().firstOrNull()
 
+                val unread = if (membership.lastReadAt == null) {
+                    client.postgrest["messages"].select(
+                        columns = Columns.list("sender_id")
+                    ) {
+                        eq("conversation_id", conversation.id)
+                        neq("sender_id", userId)
+                        limit(200)
+                    }.decodeList<UnreadMessageRow>().size
+                } else {
+                    client.postgrest["messages"].select(
+                        columns = Columns.list("sender_id")
+                    ) {
+                        eq("conversation_id", conversation.id)
+                        neq("sender_id", userId)
+                        gt("created_at", membership.lastReadAt)
+                        limit(200)
+                    }.decodeList<UnreadMessageRow>().size
+                }
+
                 ConversationSummary(
                     conversationId = conversation.id,
                     displayName = person.displayName.ifBlank { "משתמש Connect" },
                     username = person.username,
                     lastMessage = latest?.body ?: "עדיין אין הודעות",
-                    lastMessageAt = latest?.createdAt
+                    lastMessageAt = latest?.createdAt,
+                    unreadCount = unread
                 )
             }.getOrNull()
         }.sortedByDescending { it.lastMessageAt.orEmpty() }
     }
 
     suspend fun loadMessages(conversationId: String): List<ChatMessage> {
-        return client.postgrest["messages"].select(
+        val newestFirst = client.postgrest["messages"].select(
             columns = Columns.list("id, conversation_id, sender_id, body, message_type, created_at")
         ) {
             eq("conversation_id", conversationId)
-            order("created_at")
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(100)
         }.decodeList<ChatMessage>()
+        return newestFirst.reversed()
     }
 
     suspend fun markConversationRead(conversationId: String) {
