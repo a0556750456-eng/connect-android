@@ -206,13 +206,15 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             PlaceholderSectionScreen(
                 title = "עדכונים",
                 subtitle = "מקום לעדכוני סטטוס, תמונות וסרטונים מהאנשים שלך.",
-                sections = listOf("הסטטוס שלי", "עדכונים אחרונים", "עדכונים שהשתקת")
+                sections = listOf("הסטטוס שלי", "עדכונים אחרונים", "עדכונים שהשתקת"),
+                modifier = Modifier.padding(innerPadding)
             )
         } else if (showCalls) {
             PlaceholderSectionScreen(
                 title = "שיחות",
                 subtitle = "כאן יופיעו שיחות קוליות ושיחות וידאו, נכנסות ויוצאות.",
-                sections = listOf("שיחה חדשה", "שיחות אחרונות", "שיחות שלא נענו")
+                sections = listOf("שיחה חדשה", "שיחות אחרונות", "שיחות שלא נענו"),
+                modifier = Modifier.padding(innerPadding)
             )
         } else if (showProfile && settingsCategory != null && settingsCategory !in listOf("profile", "account")) {
             PlaceholderSectionScreen(
@@ -223,7 +225,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     "התראות" -> listOf("התראות הודעות", "צלילים", "התראות שיחות")
                     "עזרה ותמיכה" -> listOf("מרכז עזרה", "דיווח על בעיה", "מידע על Connect")
                     else -> listOf("הגדרות כלליות", "אפשרויות נוספות")
-                }
+                },
+                modifier = Modifier.padding(innerPadding)
             )
         } else if (showConversations) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
