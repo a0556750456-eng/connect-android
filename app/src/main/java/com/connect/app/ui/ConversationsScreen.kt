@@ -199,7 +199,8 @@ fun ConversationsScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable { onOpenConversation(conversation) },
                             color = MaterialTheme.colorScheme.surface,
-                            shape = MaterialTheme.shapes.large
+                            shape = MaterialTheme.shapes.large,
+                            tonalElevation = 1.dp
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),

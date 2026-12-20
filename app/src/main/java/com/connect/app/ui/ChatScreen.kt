@@ -17,6 +17,15 @@ import android.widget.Toast
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Poll
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.graphics.Color
@@ -35,6 +44,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -737,13 +747,13 @@ fun ChatScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onBack) { Text("‹ חזרה") }
+                IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = "חזרה") }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(if (isGroup) "קבוצה" else "שיחה אישית", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Box {
-                    TextButton(onClick = { menuExpanded = true }) { Text("⋮") }
+                    IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "אפשרויות שיחה") }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(text = { Text("חיפוש בהודעות") }, onClick = { menuExpanded = false; searchOpen = !searchOpen; searchQuery = "" })
                         DropdownMenuItem(text = { Text("שינוי טפט") }, onClick = { menuExpanded = false; showWallpaperPicker = true })
@@ -816,12 +826,17 @@ fun ChatScreen(
                             Surface(
                                 color = if (mine) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceVariant,
-                                shape = MaterialTheme.shapes.large
+                                shape = RoundedCornerShape(
+                                    topStart = 18.dp,
+                                    topEnd = 18.dp,
+                                    bottomStart = if (mine) 5.dp else 18.dp,
+                                    bottomEnd = if (mine) 18.dp else 5.dp
+                                )
                             ) {
                                 Column(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 9.dp)) {
                                     if (message.messageType == "poll") {
                                         val poll = groupPolls.firstOrNull { it.messageId == message.id }
-                                        Text("📊 סקר קבוצתי", fontWeight = FontWeight.SemiBold)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Icon(Icons.Filled.Poll, contentDescription = null, tint = MaterialTheme.colorScheme.primary); Text("סקר קבוצתי", fontWeight = FontWeight.SemiBold) }
                                         Text(message.body, fontWeight = FontWeight.Medium)
                                         if (poll != null) {
                                             poll.options.forEachIndexed { index, option ->
@@ -869,7 +884,7 @@ fun ChatScreen(
                                         val coordinates = message.body.split(",")
                                         val lat = coordinates.getOrNull(0)?.toDoubleOrNull()
                                         val lon = coordinates.getOrNull(1)?.toDoubleOrNull()
-                                        Text(when (message.messageType) { "live_location" -> "📍 מיקום בזמן אמת"; "live_location_ended" -> "📍 שיתוף המיקום הסתיים"; else -> "📍 מיקום משותף" })
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Icon(Icons.Filled.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary); Text(when (message.messageType) { "live_location" -> "מיקום בזמן אמת"; "live_location_ended" -> "שיתוף המיקום הסתיים"; else -> "מיקום משותף" }) }
                                         if (lat != null && lon != null) {
                                             TextButton(onClick = {
                                                 val mapUri = Uri.parse("geo:$lat,$lon?q=$lat,$lon")
@@ -1079,7 +1094,10 @@ fun ChatScreen(
                     }
                 ) {
                     if (sending || uploading) CircularProgressIndicator()
-                    else Text("שליחה")
+                    else {
+                        Icon(Icons.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("שליחה", modifier = Modifier.padding(start = 6.dp))
+                    }
                 }
             }
         }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Group
@@ -124,10 +125,10 @@ fun SettingsHomeScreen(onSelect: (String) -> Unit) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Text(
-                                "‹",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            Icon(
+                                imageVector = Icons.Filled.ChevronLeft,
+                                contentDescription = "פתיחה",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

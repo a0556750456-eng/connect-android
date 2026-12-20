@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -362,9 +364,9 @@ fun CallsScreen(
                 }
             } else {
                 Spacer(Modifier.weight(1f))
-                Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceVariant) {
+                Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                     Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
-                        Text("☎", style = MaterialTheme.typography.displayLarge)
+                        Icon(Icons.Filled.Call, contentDescription = "שיחה קולית", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(76.dp))
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -389,7 +391,7 @@ fun CallsScreen(
     } else {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("שיחות", style = MaterialTheme.typography.headlineSmall)
+                Text("שיחות", style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onBack) { Text("חזרה") }
             }
