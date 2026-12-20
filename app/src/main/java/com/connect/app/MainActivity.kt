@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import com.connect.app.data.AuthRepository
 import com.connect.app.data.SupabaseProvider
+import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -66,10 +67,35 @@ private fun ConnectApp() {
     var checkingSession by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        if (SupabaseProvider.isConfigured) {
-            runCatching { repository.currentEmail() }.onSuccess { signedInEmail = it }
+        if (!SupabaseProvider.isConfigured) {
+            checkingSession = false
+            return@LaunchedEffect
         }
-        checkingSession = false
+
+        // Wait for Supabase Auth to finish restoring its saved session before
+        // deciding whether to show the login screen. A one-time synchronous
+        // currentEmail() check can run too early and look like a logout.
+        SupabaseProvider.client.auth.sessionStatus.collect { status ->
+            when (status) {
+                is SessionStatus.Authenticated -> {
+                    signedInEmail = status.session.user?.email
+                    checkingSession = false
+                }
+                SessionStatus.Initializing -> {
+                    // Keep an already authenticated screen visible on resume.
+                    if (signedInEmail == null) checkingSession = true
+                }
+                is SessionStatus.NotAuthenticated -> {
+                    signedInEmail = null
+                    checkingSession = false
+                }
+                is SessionStatus.RefreshFailure -> {
+                    // A temporary network/refresh failure is not a user sign-out.
+                    signedInEmail = repository.currentEmail()
+                    checkingSession = false
+                }
+            }
+        }
     }
 
     Scaffold(
