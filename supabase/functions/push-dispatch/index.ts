@@ -122,7 +122,7 @@ Deno.serve(async (req: Request) => {
     if (!recipientIds.length) return Response.json({ sent: 0 }, { headers: corsHeaders });
 
     const { data: devices, error: deviceError } = await admin.from("push_devices")
-      .select("id, fcm_token, pushy_token").in("user_id", recipientIds);
+      .select("id, user_id, fcm_token, pushy_token").in("user_id", recipientIds);
     if (deviceError) throw deviceError;
     if (!devices?.length) return Response.json({ sent: 0, reason: "No registered devices" }, { headers: corsHeaders });
 
@@ -130,7 +130,18 @@ Deno.serve(async (req: Request) => {
     let fcmSent = 0;
     const failures: string[] = [];
     const invalidIds: string[] = [];
-    const pushyDevices = devices.filter((d: { pushy_token?: string | null }) => !!d.pushy_token);
+    const fcmDevices = devices.filter((d: { fcm_token?: string | null }) => !!d.fcm_token);
+    const serviceAccountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
+    const fcmUserIds = new Set(
+      serviceAccountRaw
+        ? fcmDevices.map((d: { user_id: string }) => d.user_id)
+        : [],
+    );
+    // Prefer FCM per account; use Pushy only for accounts without an FCM token
+    // (or when Firebase credentials are not configured) to avoid duplicate alerts.
+    const pushyDevices = devices.filter((d: { user_id: string; pushy_token?: string | null }) =>
+      !!d.pushy_token && !fcmUserIds.has(d.user_id)
+    );
     const pushyKey = Deno.env.get("PUSHY_SECRET_API_KEY");
     if (pushyDevices.length && !pushyKey) {
       failures.push("Pushy secret is not configured");
@@ -157,8 +168,6 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const fcmDevices = devices.filter((d: { fcm_token?: string | null }) => !!d.fcm_token);
-    const serviceAccountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
     if (fcmDevices.length && serviceAccountRaw) {
       try {
         const serviceAccount = JSON.parse(serviceAccountRaw) as Record<string, string>;
@@ -175,11 +184,7 @@ Deno.serve(async (req: Request) => {
               android: {
                 priority: "HIGH",
                 ttl: table === "call_sessions" ? "90s" : "86400s",
-                notification: {
-                  channel_id: table === "call_sessions" ? "connect_calls" : "connect_messages",
-                  sound: "default",
-                  ...(table === "call_sessions" ? { tag: "call_" + record.id } : {}),
-                },
+  
               },
             } }),
           });

@@ -35,6 +35,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import org.webrtc.IceCandidate
+import java.time.Instant
 
 @Composable
 fun CallsScreen(
@@ -114,7 +115,7 @@ fun CallsScreen(
                         PeerConnection.IceConnectionState.COMPLETED -> { remoteAnswered = true; "השיחה מחוברת" }
                         PeerConnection.IceConnectionState.CHECKING -> "יוצר חיבור..."
                         PeerConnection.IceConnectionState.DISCONNECTED -> "החיבור נותק זמנית"
-                        PeerConnection.IceConnectionState.FAILED -> "לא הצלחנו לחבר בין המכשירים"
+                        PeerConnection.IceConnectionState.FAILED -> { message = "לא נוצר חיבור בין המכשירים. ברשתות סלולריות או מאחורי NAT נדרש שרת TURN; אפשר להגדיר אותו בסודות GitHub של הפרויקט."; "החיבור נכשל — נדרש שרת TURN או בדיקת רשת" }
                         PeerConnection.IceConnectionState.CLOSED -> "השיחה הסתיימה"
                         else -> "ממתין לחיבור..."
                     }
@@ -222,6 +223,14 @@ fun CallsScreen(
         while (true) {
             kotlinx.coroutines.delay(1200)
             val latest = runCatching { repository.getCall(call.id) }.getOrNull() ?: continue
+            val expired = latest.status == "ringing" &&
+                runCatching { Instant.parse(latest.expiresAt).isBefore(Instant.now()) }.getOrDefault(false)
+            if (expired) {
+                runCatching { repository.setCallStatus(call.id, "missed") }
+                status = "השיחה לא נענתה בזמן"
+                closeCall()
+                break
+            }
             when (latest.status) {
                 "accepted" -> {
                     remoteAnswered = true
