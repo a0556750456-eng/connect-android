@@ -2,6 +2,7 @@ package com.connect.app
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import com.connect.app.data.PushTokenRepository
 import com.google.firebase.FirebaseApp
@@ -29,7 +30,7 @@ object PushTokenSync {
     }
 
     fun sync(context: Context) {
-        val activityContext = context as? Activity
+        val activityContext = context.findActivity()
         scope.launch {
             if (activityContext == null) {
                 Log.w(TAG, "Pushy registration skipped: an Activity context is required for Android notification permission handling")
@@ -53,6 +54,15 @@ object PushTokenSync {
                 }
             }
         }
+    }
+
+    private fun Context.findActivity(): Activity? {
+        var current: Context = this
+        while (current is ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return current as? Activity
     }
 
     private suspend fun com.google.android.gms.tasks.Task<String>.awaitToken(): String =
