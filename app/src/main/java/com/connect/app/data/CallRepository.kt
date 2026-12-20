@@ -3,6 +3,7 @@ package com.connect.app.data
 import android.util.Log
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
@@ -172,7 +173,7 @@ class CallRepository {
         val channel = client.realtime.channel("call-signals-$callId-$currentUserId") {}
         val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
             table = "call_signals"
-            filter = "call_id=eq.$callId"
+            filter("call_id", FilterOperator.EQ, callId)
         }
         // Collect the change flow before joining the channel. The Kotlin Realtime
         // client registers Postgres listeners when the flow is collected.
@@ -210,11 +211,11 @@ class CallRepository {
         val channel = client.realtime.channel("incoming-calls-$currentUserId") {}
         val inserts = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
             table = "call_sessions"
-            filter = "callee_id=eq.$currentUserId"
+            filter("callee_id", FilterOperator.EQ, currentUserId)
         }
         val updates = channel.postgresChangeFlow<PostgresAction.Update>(schema = "public") {
             table = "call_sessions"
-            filter = "callee_id=eq.$currentUserId"
+            filter("callee_id", FilterOperator.EQ, currentUserId)
         }
         // Start collecting before joining so the Postgres listeners are part of
         // the Realtime subscription. Polling remains available if the join fails.
