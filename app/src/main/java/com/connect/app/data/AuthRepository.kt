@@ -19,14 +19,14 @@ class AuthRepository {
     }
 
     suspend fun signIn(email: String, password: String) {
-        auth.loginWith(Email) {
+        auth.signInWith(Email) {
             this.email = email.trim()
             this.password = password
         }
     }
 
     suspend fun signOut() {
-        auth.logout()
+        auth.signOut()
     }
 
     fun currentEmail(): String? = auth.currentSessionOrNull()?.user?.email
