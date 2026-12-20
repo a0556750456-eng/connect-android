@@ -2,6 +2,9 @@ package com.connect.app.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -99,7 +103,7 @@ fun ConversationsScreen(
                     Text("ההודעות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("השיחות וההודעות שלך", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = onNewChat) { Text("שיחה חדשה") }
+                Button(onClick = onNewChat, shape = MaterialTheme.shapes.medium) { Text("שיחה חדשה") }
                 TextButton(onClick = { refresh() }) { Text("רענון") }
             }
 
@@ -108,7 +112,8 @@ fun ConversationsScreen(
                 onValueChange = { searchText = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                placeholder = { Text("חיפוש בשיחות") }
+                placeholder = { Text("חיפוש בשיחות") },
+                shape = MaterialTheme.shapes.medium
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -139,42 +144,73 @@ fun ConversationsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(visibleConversations, key = { it.conversationId }) { conversation ->
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable { onOpenConversation(conversation) },
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = MaterialTheme.colorScheme.surface,
                             shape = MaterialTheme.shapes.large
                         ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(conversation.displayName, fontWeight = FontWeight.SemiBold)
-                                    Spacer(Modifier.weight(1f))
-                                    if (conversation.unreadCount > 0) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primary,
-                                            shape = MaterialTheme.shapes.extraLarge
-                                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(48.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            conversation.displayName.trim().firstOrNull()?.toString() ?: "ק",
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            conversation.displayName,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(Modifier.weight(1f))
+                                        conversation.lastMessageAt?.let {
                                             Text(
-                                                conversation.unreadCount.coerceAtMost(99).toString(),
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                it.take(16).replace("T", " "),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
-                                    conversation.lastMessageAt?.let {
-                                        Text(it.take(16).replace("T", " "), style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        conversation.lastMessage,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                                if (conversation.unreadCount > 0) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = MaterialTheme.shapes.extraLarge
+                                    ) {
+                                        Text(
+                                            conversation.unreadCount.coerceAtMost(99).toString(),
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
-                                Text(
-                                    conversation.lastMessage,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
                             }
                         }
                     }
