@@ -227,8 +227,8 @@ fun CallsScreen(
 
     // Audible call feedback: ringtone for the receiver and ringback for the caller.
     val myUserId = repository.currentUserId().orEmpty()
-    DisposableEffect(incoming.isNotEmpty(), active?.id) {
-        if (incoming.isNotEmpty() && active == null) CallAudioFeedback.startIncoming(context)
+    DisposableEffect(incoming.isNotEmpty(), active?.id, busy) {
+        if (incoming.isNotEmpty() && active == null && !busy) CallAudioFeedback.startIncoming(context)
         else CallAudioFeedback.stopIncoming()
         onDispose { CallAudioFeedback.stopIncoming() }
     }
@@ -338,7 +338,7 @@ fun CallsScreen(
 
     // Show incoming calls immediately and prominently, not only in the call list.
     val prominentIncomingCall = incoming.firstOrNull()
-    if (visible && active == null && prominentIncomingCall != null) {
+    if (visible && !busy && active == null && prominentIncomingCall != null) {
         val caller = contacts.firstOrNull { it.id == prominentIncomingCall.callerId }
         AlertDialog(
             onDismissRequest = { },
