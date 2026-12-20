@@ -89,6 +89,23 @@ data class GroupMemberSummary(
 data class GroupDetails(val title: String, val description: String)
 
 @Serializable
+data class GroupInviteCreated(
+    val token: String,
+    @SerialName("expires_at") val expiresAt: String,
+    @SerialName("max_uses") val maxUses: Int
+)
+
+@Serializable
+data class GroupInviteSummary(
+    val id: String,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("expires_at") val expiresAt: String,
+    @SerialName("max_uses") val maxUses: Int,
+    @SerialName("uses_count") val usesCount: Int,
+    @SerialName("revoked_at") val revokedAt: String? = null
+)
+
+@Serializable
 private data class GroupMemberRow(
     @SerialName("user_id") val userId: String,
     @SerialName("member_role") val role: String
@@ -228,6 +245,40 @@ class ChatRepository {
             put("p_user_id", userId)
             put("p_role", role)
         })
+    }
+
+
+    suspend fun createGroupInvite(
+        conversationId: String,
+        expiresInHours: Int = 168,
+        maxUses: Int = 20
+    ): GroupInviteCreated {
+        require(expiresInHours in 1..720) { "תוקף הקישור חייב להיות בין שעה ל־30 ימים" }
+        require(maxUses in 1..50) { "אפשר להגדיר בין 1 ל־50 הצטרפויות" }
+        return client.postgrest.rpc("create_group_invite", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_expires_in_hours", expiresInHours)
+            put("p_max_uses", maxUses)
+        }).decodeAs<GroupInviteCreated>()
+    }
+
+    suspend fun loadGroupInvites(conversationId: String): List<GroupInviteSummary> =
+        client.postgrest.rpc("list_group_invites", buildJsonObject {
+            put("p_conversation_id", conversationId)
+        }).decodeList<GroupInviteSummary>()
+
+    suspend fun revokeGroupInvite(inviteId: String) {
+        client.postgrest.rpc("revoke_group_invite", buildJsonObject {
+            put("p_invite_id", inviteId)
+        })
+    }
+
+    suspend fun joinGroupByInvite(token: String): String {
+        val cleanToken = token.trim()
+        require(cleanToken.matches(Regex("^[a-fA-F0-9]{64}$"))) { "קוד ההזמנה אינו תקין" }
+        return client.postgrest.rpc("join_group_by_invite", buildJsonObject {
+            put("p_token", cleanToken)
+        }).decodeAs<String>()
     }
 
     suspend fun createGroupPoll(conversationId: String, question: String, options: List<String>): String {
