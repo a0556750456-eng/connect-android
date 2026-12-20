@@ -1,7 +1,11 @@
 package com.connect.app.data
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import android.util.Log
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -41,6 +45,15 @@ class WebRtcCallEngine(
 
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        )
+        .setOnAudioFocusChangeListener { }
+        .build()
     val eglBase: EglBase = EglBase.create()
     private val factory: PeerConnectionFactory
     private val audioSource: AudioSource
@@ -98,11 +111,12 @@ class WebRtcCallEngine(
         peer.addTrack(audioTrack, listOf("connect-audio-stream"))
         localVideoTrack?.let { peer.addTrack(it, listOf("connect-video-stream")) }
 
-        @Suppress("DEPRECATION")
-        run {
-            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
-            audioManager.isSpeakerphoneOn = videoEnabled
+        val focusResult = audioManager.requestAudioFocus(audioFocusRequest)
+        if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            Log.w("ConnectCallAudio", "Audio focus was not granted")
         }
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        setSpeakerEnabled(videoEnabled)
     }
 
     fun attachLocalRenderer(renderer: SurfaceViewRenderer) {
@@ -184,9 +198,25 @@ class WebRtcCallEngine(
     }
 
     fun setSpeakerEnabled(enabled: Boolean) {
-        if (!closed) {
+        if (closed) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val desiredType = if (enabled) {
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            } else {
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+            }
+            val device = audioManager.availableCommunicationDevices
+                .firstOrNull { it.type == desiredType }
+            if (device != null) {
+                audioManager.setCommunicationDevice(device)
+            } else {
+                audioManager.clearCommunicationDevice()
+                @Suppress("DEPRECATION")
+                audioManager.isSpeakerphoneOn = enabled
+            }
+        } else {
             @Suppress("DEPRECATION")
-            run { audioManager.isSpeakerphoneOn = enabled }
+            audioManager.isSpeakerphoneOn = enabled
         }
     }
 
@@ -207,6 +237,10 @@ class WebRtcCallEngine(
         runCatching { audioSource.dispose() }
         runCatching { factory.dispose() }
         runCatching { eglBase.release() }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { audioManager.clearCommunicationDevice() }
+        }
+        runCatching { audioManager.abandonAudioFocusRequest(audioFocusRequest) }
         @Suppress("DEPRECATION")
         runCatching {
             audioManager.isSpeakerphoneOn = false
