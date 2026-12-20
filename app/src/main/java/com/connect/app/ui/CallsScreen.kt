@@ -140,7 +140,7 @@ fun CallsScreen(
                 engine?.createOffer()
             } catch (e: Exception) {
                 closeCall()
-                message = e.message ?: "לא הצלחנו להתחיל את השיחה"
+                message = if (e.message.orEmpty().contains("Unable to resolve host", ignoreCase = true) || e.message.orEmpty().contains("UnknownHostException", ignoreCase = true)) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב." else "לא הצלחנו להתחיל את השיחה. נסה שוב."
             } finally { busy = false }
         }
     }
@@ -157,7 +157,7 @@ fun CallsScreen(
                 active = call
             } catch (e: Exception) {
                 closeCall()
-                message = e.message ?: "לא הצלחנו לענות לשיחה"
+                message = if (e.message.orEmpty().contains("Unable to resolve host", ignoreCase = true) || e.message.orEmpty().contains("UnknownHostException", ignoreCase = true)) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב." else "לא הצלחנו לענות לשיחה. נסה שוב."
             } finally { busy = false }
         }
     }
@@ -203,7 +203,7 @@ fun CallsScreen(
 
     LaunchedEffect(Unit) {
         runCatching { repository.observeIncomingCalls { incoming = it } }
-            .onFailure { message = it.message ?: "בדיקת שיחות נכנסות נכשלה" }
+            .onFailure { message = if (it.message.orEmpty().contains("Unable to resolve host", ignoreCase = true) || it.message.orEmpty().contains("UnknownHostException", ignoreCase = true)) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב." else "בדיקת שיחות נכנסות נכשלה. נסה לרענן." }
     }
 
     // A notification may open the app before the realtime list has refreshed.
@@ -220,7 +220,7 @@ fun CallsScreen(
                 incoming = (incoming.filterNot { it.id == call.id } + call)
             }
         }.onFailure {
-            message = it.message ?: "לא ניתן לטעון את השיחה מההתראה"
+            message = if (it.message.orEmpty().contains("Unable to resolve host", ignoreCase = true) || it.message.orEmpty().contains("UnknownHostException", ignoreCase = true)) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב." else "לא ניתן לטעון את השיחה מההתראה. נסה שוב."
         }
     }
 
