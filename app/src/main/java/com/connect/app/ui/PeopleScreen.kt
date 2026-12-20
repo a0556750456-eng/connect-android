@@ -29,12 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.connect.app.data.PeopleRepository
+import com.connect.app.data.ChatRepository
 import com.connect.app.data.PublicProfile
 import kotlinx.coroutines.launch
 
 @Composable
 fun PeopleScreen(onSignOut: () -> Unit) {
     val repository = remember { PeopleRepository() }
+    val chatRepository = remember { ChatRepository() }
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf<PublicProfile?>(null) }
     var contacts by remember { mutableStateOf<List<PublicProfile>>(emptyList()) }
@@ -47,6 +49,9 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
     var savingProfile by remember { mutableStateOf(false) }
+    var activeConversationId by remember { mutableStateOf<String?>(null) }
+    var activeChatPerson by remember { mutableStateOf<PublicProfile?>(null) }
+    var openingChat by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
@@ -69,6 +74,16 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { refresh() }
+
+    activeConversationId?.let { conversationId ->
+        ChatScreen(
+            conversationId = conversationId,
+            title = activeChatPerson?.displayName?.ifBlank { "שיחה" } ?: "שיחה",
+            chatRepository = chatRepository,
+            onBack = { activeConversationId = null; activeChatPerson = null }
+        )
+        return
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -207,14 +222,47 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 contacts.isEmpty() -> Text("עדיין אין אנשי קשר. חפש משתמש והוסף אותו לרשימה.")
                 else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(contacts, key = { it.id }) { person ->
-                        PersonRow(person = person, actionLabel = "הסרה") {
-                            scope.launch {
-                                try {
-                                    repository.removeContact(person.id)
-                                    contacts = contacts.filterNot { it.id == person.id }
-                                } catch (error: Exception) {
-                                    message = error.message ?: "לא הצלחנו להסיר איש קשר"
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(person.displayName.ifBlank { "משתמש Connect" }, fontWeight = FontWeight.SemiBold)
+                                    Text(person.username?.let { "@$it" } ?: "ללא שם משתמש", style = MaterialTheme.typography.bodySmall)
                                 }
+                                TextButton(
+                                    enabled = !openingChat,
+                                    onClick = {
+                                        scope.launch {
+                                            openingChat = true
+                                            try {
+                                                activeChatPerson = person
+                                                activeConversationId = chatRepository.openOrCreateDirectConversation(person.id)
+                                                message = null
+                                            } catch (error: Exception) {
+                                                activeChatPerson = null
+                                                message = error.message ?: "לא הצלחנו לפתוח שיחה"
+                                            } finally {
+                                                openingChat = false
+                                            }
+                                        }
+                                    }
+                                ) { Text("שיחה") }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        try {
+                                            repository.removeContact(person.id)
+                                            contacts = contacts.filterNot { it.id == person.id }
+                                        } catch (error: Exception) {
+                                            message = error.message ?: "לא הצלחנו להסיר איש קשר"
+                                        }
+                                    }
+                                }) { Text("הסרה") }
                             }
                         }
                     }
