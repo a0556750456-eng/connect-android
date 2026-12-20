@@ -69,6 +69,17 @@ private data class ConversationRow(
 )
 
 @Serializable
+private data class ConversationSummaryRow(
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("display_name") val displayName: String,
+    val username: String? = null,
+    @SerialName("last_message") val lastMessage: String,
+    @SerialName("last_message_at") val lastMessageAt: String? = null,
+    @SerialName("unread_count") val unreadCount: Long = 0,
+    val kind: String
+)
+
+@Serializable
 private data class LatestMessageRow(
     val body: String,
     @SerialName("created_at") val createdAt: String
@@ -340,104 +351,19 @@ class ChatRepository {
     }
 
     suspend fun loadConversations(): List<ConversationSummary> {
-        val userId = currentUserId()
-        val memberships = client.postgrest["conversation_members"].select(
-            columns = Columns.list("conversation_id, user_id, last_read_at")
-        ) {
-            filter {
-                eq("user_id", userId)
-            }
-            limit(200)
-        }.decodeList<ConversationMemberRow>()
-
-        return memberships.mapNotNull { membership ->
-            runCatching {
-                val conversation = client.postgrest["conversations"].select(
-                    columns = Columns.list("id, kind, title, description")
-                ) {
-                    filter {
-eq("id", membership.conversationId)
-                    }
-                    limit(1)
-                }.decodeList<ConversationRow>().firstOrNull() ?: return@runCatching null
-
-                val displayName: String
-                val username: String?
-                if (conversation.kind == "group") {
-                    displayName = conversation.title?.takeIf { it.isNotBlank() } ?: "קבוצה"
-                    username = null
-                } else {
-                    if (conversation.kind != "direct") return@runCatching null
-                    val otherMember = client.postgrest["conversation_members"].select(
-                        columns = Columns.list("conversation_id, user_id")
-                    ) {
-                        filter {
-                            eq("conversation_id", conversation.id)
-                            neq("user_id", userId)
-                        }
-                        limit(1)
-                    }.decodeList<ConversationMemberRow>().firstOrNull() ?: return@runCatching null
-
-                    val person = client.postgrest["profiles"].select(
-                        columns = Columns.list("id, username, display_name, bio, avatar_path")
-                    ) {
-                        filter {
-                            eq("id", otherMember.userId)
-                        }
-                        limit(1)
-                    }.decodeList<PublicProfile>().firstOrNull() ?: return@runCatching null
-                    displayName = person.displayName.ifBlank { "משתמש Connect" }
-                    username = person.username
-                }
-
-                val retentionCutoff = Instant.now().minusSeconds(48 * 60 * 60).toString()
-                val latest = client.postgrest["messages"].select(
-                    columns = Columns.list("body, created_at")
-                ) {
-                    filter {
-                        eq("conversation_id", conversation.id)
-                        gte("created_at", retentionCutoff)
-                    }
-                    order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-                    limit(1)
-                }.decodeList<LatestMessageRow>().firstOrNull()
-
-                val unread = if (membership.lastReadAt == null) {
-                    client.postgrest["messages"].select(
-                        columns = Columns.list("sender_id")
-                    ) {
-                        filter {
-                            eq("conversation_id", conversation.id)
-                            neq("sender_id", userId)
-                            gte("created_at", retentionCutoff)
-                        }
-                        limit(200)
-                    }.decodeList<UnreadMessageRow>().size
-                } else {
-                    client.postgrest["messages"].select(
-                        columns = Columns.list("sender_id")
-                    ) {
-                        filter {
-                            eq("conversation_id", conversation.id)
-                            neq("sender_id", userId)
-                            gt("created_at", membership.lastReadAt)
-                            gte("created_at", retentionCutoff)
-                        }
-                        limit(200)
-                    }.decodeList<UnreadMessageRow>().size
-                }
-
+        return client.postgrest.rpc("get_my_conversation_summaries")
+            .decodeList<ConversationSummaryRow>()
+            .map { row ->
                 ConversationSummary(
-                    conversationId = conversation.id,
-                    displayName = displayName,
-                    username = username,
-                    lastMessage = latest?.body ?: "עדיין אין הודעות",
-                    lastMessageAt = latest?.createdAt,
-                    unreadCount = unread,
-                    kind = conversation.kind
+                    conversationId = row.conversationId,
+                    displayName = row.displayName,
+                    username = row.username,
+                    lastMessage = row.lastMessage,
+                    lastMessageAt = row.lastMessageAt,
+                    unreadCount = row.unreadCount.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
+                    kind = row.kind
                 )
-            }.getOrNull()
-        }.sortedByDescending { it.lastMessageAt.orEmpty() }
+            }
     }
 
     suspend fun loadMessages(conversationId: String): List<ChatMessage> {
