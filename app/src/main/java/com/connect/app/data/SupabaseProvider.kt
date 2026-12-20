@@ -1,0 +1,27 @@
+package com.connect.app.data
+
+import com.connect.app.BuildConfig
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.gotrue.GoTrue
+import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.realtime.Realtime
+import io.github.jan.supabase.storage.Storage
+
+object SupabaseProvider {
+    val isConfigured: Boolean
+        get() = BuildConfig.SUPABASE_URL.isNotBlank() &&
+            BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank()
+
+    val client by lazy {
+        check(isConfigured) { "Supabase is not configured. Add credentials to local.properties." }
+        createSupabaseClient(
+            supabaseUrl = BuildConfig.SUPABASE_URL,
+            supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+        ) {
+            install(GoTrue)
+            install(Postgrest)
+            install(Storage)
+            install(Realtime)
+        }
+    }
+}
