@@ -118,6 +118,9 @@ fun ChatScreen(
     var pendingAttachment by remember(conversationId) { mutableStateOf<PendingChatAttachment?>(null) }
     var pendingLocationAction by remember { mutableStateOf("single") }
     var liveLocationJob by remember { mutableStateOf<Job?>(null) }
+    var liveLocationMessageId by remember { mutableStateOf<String?>(null) }
+    var liveLocationActive by remember { mutableStateOf(false) }
+    var showLiveLocationConfirm by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var otherMemberLastReadAt by remember(conversationId) { mutableStateOf<String?>(null) }
     var showConversationDetails by remember { mutableStateOf(false) }
@@ -169,6 +172,61 @@ fun ChatScreen(
     }
 
 
+    fun beginLiveLocationSharing() {
+        if (liveLocationActive) return
+        liveLocationJob = scope.launch {
+            liveLocationActive = true
+            try {
+                val firstLocation = getCurrentChatLocation(context)
+                    ?: error("לא הצלחנו לקבל מיקום. בדקו שהמיקום במכשיר מופעל.")
+                val messageId = chatRepository.sendLocationMessage(
+                    conversationId, firstLocation.latitude, firstLocation.longitude, live = true
+                ) ?: error("לא ניתן להתחיל שיתוף מיקום")
+                liveLocationMessageId = messageId
+                messages = chatRepository.loadMessages(conversationId)
+                val endAt = System.currentTimeMillis() + 15 * 60 * 1000L
+                while (isActive && System.currentTimeMillis() < endAt) {
+                    kotlinx.coroutines.delay(15000)
+                    if (!isActive) break
+                    val location = getCurrentChatLocation(context)
+                        ?: error("לא הצלחנו לעדכן את המיקום. השיתוף הופסק.")
+                    chatRepository.updateLiveLocationMessage(messageId, location.latitude, location.longitude)
+                    messages = chatRepository.loadMessages(conversationId)
+                }
+                chatRepository.endLiveLocationMessage(messageId)
+                liveLocationMessageId = null
+                messages = chatRepository.loadMessages(conversationId)
+                if (isActive) errorText = "שיתוף המיקום הסתיים לאחר 15 דקות"
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                errorText = error.message ?: "שיתוף המיקום החי נכשל"
+                liveLocationMessageId?.let { id ->
+                    runCatching { chatRepository.endLiveLocationMessage(id) }
+                }
+                liveLocationMessageId = null
+            } finally {
+                liveLocationActive = false
+                liveLocationJob = null
+                messages = runCatching { chatRepository.loadMessages(conversationId) }.getOrDefault(messages)
+            }
+        }
+    }
+
+    fun stopLiveLocationSharing() {
+        val messageId = liveLocationMessageId
+        liveLocationJob?.cancel()
+        liveLocationJob = null
+        liveLocationActive = false
+        liveLocationMessageId = null
+        if (messageId != null) {
+            scope.launch {
+                runCatching { chatRepository.endLiveLocationMessage(messageId) }
+                messages = chatRepository.loadMessages(conversationId)
+            }
+        }
+    }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -176,26 +234,7 @@ fun ChatScreen(
             permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted) {
             if (pendingLocationAction == "live") {
-                liveLocationJob?.cancel()
-                liveLocationJob = scope.launch {
-                    try {
-                        while (isActive) {
-                            val location = getCurrentChatLocation(context)
-                                ?: error("לא הצלחנו לקבל מיקום. בדקו שהמיקום במכשיר מופעל.")
-                            chatRepository.sendLocationMessage(
-                                conversationId, location.latitude, location.longitude, live = true
-                            )
-                            messages = chatRepository.loadMessages(conversationId)
-                            kotlinx.coroutines.delay(15000)
-                        }
-                    } catch (error: kotlinx.coroutines.CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        errorText = error.message ?: "שיתוף המיקום החי נכשל"
-                    } finally {
-                        liveLocationJob = null
-                    }
-                }
+                showLiveLocationConfirm = true
             } else {
                 scope.launch {
                     try {
@@ -227,26 +266,7 @@ fun ChatScreen(
         }
         if (hasLocation) {
             if (live) {
-                liveLocationJob?.cancel()
-                liveLocationJob = scope.launch {
-                    try {
-                        while (isActive) {
-                            val location = getCurrentChatLocation(context)
-                                ?: error("לא הצלחנו לקבל מיקום. בדקו שהמיקום במכשיר מופעל.")
-                            chatRepository.sendLocationMessage(
-                                conversationId, location.latitude, location.longitude, live = true
-                            )
-                            messages = chatRepository.loadMessages(conversationId)
-                            kotlinx.coroutines.delay(15000)
-                        }
-                    } catch (error: kotlinx.coroutines.CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        errorText = error.message ?: "שיתוף המיקום החי נכשל"
-                    } finally {
-                        liveLocationJob = null
-                    }
-                }
+                showLiveLocationConfirm = true
             } else {
                 scope.launch {
                     try {
@@ -336,9 +356,8 @@ fun ChatScreen(
     }
 
     LaunchedEffect(appResumed) {
-        if (!appResumed) {
-            liveLocationJob?.cancel()
-            liveLocationJob = null
+        if (!appResumed && liveLocationActive) {
+            stopLiveLocationSharing()
         }
     }
 
@@ -372,6 +391,25 @@ fun ChatScreen(
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
+
+    if (showLiveLocationConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLiveLocationConfirm = false },
+            title = { Text("שיתוף מיקום בזמן אמת") },
+            text = {
+                Text("המיקום שלך ישותף עם המשתתף בשיחה למשך עד 15 דקות, כל עוד השיחה פתוחה. אפשר לעצור בכל רגע. אם תצא מהשיחה או תעבור לאפליקציה אחרת, השיתוף ייעצר.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLiveLocationConfirm = false
+                    beginLiveLocationSharing()
+                }) { Text("התחלת שיתוף") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLiveLocationConfirm = false }) { Text("ביטול") }
+            }
+        )
     }
 
     if (showWallpaperPicker) {
@@ -498,11 +536,11 @@ fun ChatScreen(
                                 shape = MaterialTheme.shapes.large
                             ) {
                                 Column(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 9.dp)) {
-                                    if (message.messageType == "location" || message.messageType == "live_location") {
+                                    if (message.messageType == "location" || message.messageType == "live_location" || message.messageType == "live_location_ended") {
                                         val coordinates = message.body.split(",")
                                         val lat = coordinates.getOrNull(0)?.toDoubleOrNull()
                                         val lon = coordinates.getOrNull(1)?.toDoubleOrNull()
-                                        Text(if (message.messageType == "live_location") "📍 מיקום בזמן אמת" else "📍 מיקום משותף")
+                                        Text(when (message.messageType) { "live_location" -> "📍 מיקום בזמן אמת"; "live_location_ended" -> "📍 שיתוף המיקום הסתיים"; else -> "📍 מיקום משותף" })
                                         if (lat != null && lon != null) {
                                             TextButton(onClick = {
                                                 val mapUri = Uri.parse("geo:$lat,$lon?q=$lat,$lon")
@@ -634,12 +672,10 @@ fun ChatScreen(
                 TextButton(
                     enabled = !uploading && !sending,
                     onClick = {
-                        if (liveLocationJob != null) {
-                            liveLocationJob?.cancel()
-                            liveLocationJob = null
-                        } else requestChatLocation(true)
+                        if (liveLocationActive) stopLiveLocationSharing()
+                        else requestChatLocation(true)
                     }
-                ) { Text(if (liveLocationJob != null) "עצור מיקום" else "חי") }
+                ) { Text(if (liveLocationActive) "עצור מיקום" else "מיקום חי") }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it.take(4000) },
