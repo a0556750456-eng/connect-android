@@ -10,12 +10,18 @@ import kotlinx.serialization.json.put
 class AuthRepository {
     private val auth get() = SupabaseProvider.client.auth
 
-    suspend fun signUp(displayName: String, email: String, password: String) {
+    suspend fun signUp(displayName: String, username: String, email: String, password: String) {
+        val cleanUsername = username.trim().removePrefix("@").lowercase()
+        require(cleanUsername.matches(Regex("^[a-z0-9_]{3,24}$"))) {
+            "שם המשתמש חייב להכיל 3–24 תווים באנגלית, מספרים או קו תחתון."
+        }
+
         auth.signUpWith(Email) {
             this.email = email.trim()
             this.password = password
             data = buildJsonObject {
                 put("display_name", displayName.trim())
+                put("username", cleanUsername)
             }
         }
     }

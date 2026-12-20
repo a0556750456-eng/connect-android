@@ -259,6 +259,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
     val scope = rememberCoroutineScope()
     var isRegister by remember { mutableStateOf(false) }
     var displayName by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -340,6 +341,15 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = username,
+                onValueChange = { username = it.removePrefix("@").lowercase(); message = null },
+                label = { Text("שם משתמש ייחודי") },
+                supportingText = { Text("3–24 תווים באנגלית, מספרים או קו תחתון. חייב להיות פנוי.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
         }
 
         OutlinedTextField(
@@ -374,10 +384,15 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
 
         Button(
             onClick = {
+                val cleanUsername = username.trim().removePrefix("@").lowercase()
                 val valid = email.contains("@") && password.length >= 8 &&
-                    (!isRegister || displayName.isNotBlank())
+                    (!isRegister || (displayName.isNotBlank() && cleanUsername.matches(Regex("^[a-z0-9_]{3,24}$"))))
                 if (!valid) {
-                    message = "בדוק את הפרטים. הסיסמה צריכה להכיל לפחות 8 תווים."
+                    message = if (isRegister && !cleanUsername.matches(Regex("^[a-z0-9_]{3,24}$"))) {
+                        "שם המשתמש חייב להכיל 3–24 תווים באנגלית, מספרים או קו תחתון."
+                    } else {
+                        "בדוק את הפרטים. הסיסמה צריכה להכיל לפחות 8 תווים."
+                    }
                     isError = true
                 } else {
                     busy = true
@@ -385,7 +400,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                     scope.launch {
                         try {
                             if (isRegister) {
-                                repository.signUp(displayName, email, password)
+                                repository.signUp(displayName, cleanUsername, email, password)
                                 if (repository.hasSession()) {
                                     onAuthenticated()
                                 } else {
@@ -397,7 +412,16 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                 onAuthenticated()
                             }
                         } catch (error: Exception) {
-                            message = error.message?.take(220) ?: "לא הצלחנו להשלים את הפעולה. נסה שוב."
+                            val details = error.message.orEmpty()
+                            message = if (
+                                details.contains("duplicate", ignoreCase = true) ||
+                                details.contains("profiles_username_ci_unique", ignoreCase = true) ||
+                                details.contains("unique constraint", ignoreCase = true)
+                            ) {
+                                "שם המשתמש כבר תפוס. בחר שם משתמש אחר."
+                            } else {
+                                details.take(220).ifBlank { "לא הצלחנו להשלים את הפעולה. נסה שוב." }
+                            }
                             isError = true
                         } finally {
                             busy = false
