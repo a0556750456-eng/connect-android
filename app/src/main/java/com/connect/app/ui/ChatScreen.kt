@@ -1,0 +1,171 @@
+package com.connect.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.connect.app.data.ChatMessage
+import com.connect.app.data.ChatRepository
+import kotlinx.coroutines.launch
+
+@Composable
+fun ChatScreen(
+    conversationId: String,
+    title: String,
+    chatRepository: ChatRepository,
+    onBack: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val myUserId = remember { runCatching { chatRepository.currentUserId() }.getOrDefault("") }
+    var messages by remember(conversationId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var draft by remember(conversationId) { mutableStateOf("") }
+    var loading by remember(conversationId) { mutableStateOf(true) }
+    var sending by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    fun refreshMessages() {
+        scope.launch {
+            try {
+                messages = chatRepository.loadMessages(conversationId)
+                errorText = null
+            } catch (error: Exception) {
+                errorText = error.message ?: "לא הצלחנו לטעון את ההודעות"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(conversationId) {
+        refreshMessages()
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onBack) { Text("חזרה") }
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { refreshMessages() }) { Text("רענון") }
+            }
+
+            when {
+                loading -> Column(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) { CircularProgressIndicator() }
+                messages.isEmpty() -> Column(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("זאת תחילת השיחה")
+                    Text("שלח הודעה כדי להתחיל לדבר.", style = MaterialTheme.typography.bodySmall)
+                }
+                else -> LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    state = listState,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(messages, key = { it.id }) { message ->
+                        val mine = message.senderId == myUserId
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End
+                        ) {
+                            Surface(
+                                color = if (mine) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.large
+                            ) {
+                                Column(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 9.dp)) {
+                                    Text(message.body, color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        message.createdAt.take(16).replace("T", " "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            errorText?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(4000) },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("הודעה...") },
+                    maxLines = 4
+                )
+                Button(
+                    enabled = draft.isNotBlank() && !sending,
+                    onClick = {
+                        val text = draft
+                        scope.launch {
+                            sending = true
+                            try {
+                                chatRepository.sendTextMessage(conversationId, text)
+                                draft = ""
+                                messages = chatRepository.loadMessages(conversationId)
+                                errorText = null
+                            } catch (error: Exception) {
+                                errorText = error.message ?: "שליחת ההודעה נכשלה"
+                            } finally {
+                                sending = false
+                            }
+                        }
+                    }
+                ) {
+                    if (sending) CircularProgressIndicator()
+                    else Text("שליחה")
+                }
+            }
+        }
+    }
+}
