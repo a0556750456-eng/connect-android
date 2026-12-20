@@ -1,0 +1,60 @@
+package com.connect.app
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+
+class ConnectApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        initializeFirebaseMessaging()
+        createNotificationChannels()
+    }
+
+    private fun initializeFirebaseMessaging() {
+        if (BuildConfig.FIREBASE_API_KEY.isBlank() ||
+            BuildConfig.FIREBASE_APPLICATION_ID.isBlank() ||
+            BuildConfig.FIREBASE_PROJECT_ID.isBlank() ||
+            BuildConfig.FIREBASE_SENDER_ID.isBlank()
+        ) return
+
+        if (FirebaseApp.getApps(this).isEmpty()) {
+            val options = FirebaseOptions.Builder()
+                .setApiKey(BuildConfig.FIREBASE_API_KEY)
+                .setApplicationId(BuildConfig.FIREBASE_APPLICATION_ID)
+                .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
+                .setGcmSenderId(BuildConfig.FIREBASE_SENDER_ID)
+                .build()
+            FirebaseApp.initializeApp(this, options)
+        }
+    }
+
+    private fun createNotificationChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                "connect_messages",
+                "הודעות",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "התראות על הודעות חדשות"
+                enableVibration(true)
+            }
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                "connect_calls",
+                "שיחות נכנסות",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "התראות על שיחות נכנסות"
+                enableVibration(true)
+                setBypassDnd(false)
+            }
+        )
+    }
+}
