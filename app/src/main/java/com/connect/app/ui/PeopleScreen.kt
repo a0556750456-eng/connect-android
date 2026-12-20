@@ -510,11 +510,34 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                                 singleLine = true,
                                 label = { Text("כתוב מחק כדי לאשר") }
                             )
+                            Text("אפשר לאמת באמצעות הסיסמה הנוכחית או להתחבר מחדש עם Google.")
+                            TextButton(
+                                enabled = !accountBusy,
+                                onClick = {
+                                    scope.launch {
+                                        accountBusy = true
+                                        accountMessage = null
+                                        try {
+                                            authRepository.signInWithGoogle()
+                                            accountMessage = "נפתח אימות Google. לאחר החזרה לאפליקציה אפשר להמשיך במחיקה."
+                                            accountMessageIsError = false
+                                        } catch (error: Exception) {
+                                            accountMessage = error.message ?: "אימות Google נכשל"
+                                            accountMessageIsError = true
+                                        } finally {
+                                            accountBusy = false
+                                        }
+                                    }
+                                }
+                            ) { Text("אימות מחדש עם Google") }
+                            accountMessage?.let {
+                                Text(it, color = if (accountMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                            }
                         }
                     },
                     confirmButton = {
                         TextButton(
-                            enabled = !accountBusy && deletePassword.isNotBlank() && deleteConfirmation == "מחק",
+                            enabled = !accountBusy && deleteConfirmation == "מחק",
                             onClick = {
                                 scope.launch {
                                     accountBusy = true
