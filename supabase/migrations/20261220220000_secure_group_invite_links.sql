@@ -40,7 +40,8 @@ begin
       join public.conversations c on c.id = m.conversation_id
      where m.conversation_id = p_conversation_id
        and m.user_id = v_uid
-       and c.kind = 'group';
+       and c.kind = 'group'
+     for update of c;
 
     if coalesce(v_role, '') not in ('owner', 'admin') then
         raise exception 'רק בעלים או מנהלי קבוצה יכולים ליצור קישור הזמנה';
