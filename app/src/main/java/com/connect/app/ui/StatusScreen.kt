@@ -1,0 +1,349 @@
+package com.connect.app.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.connect.app.data.PublicProfile
+import com.connect.app.data.StatusItem
+import com.connect.app.data.StatusRepository
+import com.connect.app.data.StatusUpdate
+import kotlinx.coroutines.launch
+import java.io.InputStream
+
+@Composable
+fun StatusScreen(
+    contacts: List<PublicProfile>,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val repository = remember { StatusRepository() }
+    val scope = rememberCoroutineScope()
+    var statuses by remember { mutableStateOf<List<StatusItem>>(emptyList()) }
+    var caption by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var selectedStatus by remember { mutableStateOf<StatusItem?>(null) }
+    var forwardingStatus by remember { mutableStateOf<StatusUpdate?>(null) }
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            errorText = null
+            try {
+                statuses = repository.loadStatuses()
+            } catch (error: Exception) {
+                errorText = error.message ?: "לא ניתן לטעון סטטוסים"
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    fun publishMedia(uri: Uri) {
+        scope.launch {
+            busy = true
+            errorText = null
+            try {
+                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                val bytes = context.contentResolver.openInputStream(uri)?.use {
+                    readStatusBytes(it, 50 * 1024 * 1024)
+                } ?: error("לא ניתן לקרוא את הקובץ")
+                val name = uri.lastPathSegment ?: if (mime.startsWith("video/")) "video.mp4" else "image.jpg"
+                repository.createMediaStatus(name, mime, bytes, caption)
+                caption = ""
+                refresh()
+            } catch (error: Exception) {
+                errorText = error.message ?: "לא הצלחנו לפרסם את המדיה"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) publishMedia(uri)
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) publishMedia(uri)
+    }
+
+    LaunchedEffect(Unit) { refresh() }
+
+    Column(
+        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("עדכונים", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { refresh() }, enabled = !loading) { Text("רענון") }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("הסטטוס שלך", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = caption,
+                    onValueChange = { caption = it.take(700) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("מה חדש?") },
+                    supportingText = { Text("${caption.length}/700") },
+                    minLines = 2,
+                    maxLines = 4
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            errorText = null
+                            try {
+                                repository.createTextStatus(caption)
+                                caption = ""
+                                refresh()
+                            } catch (error: Exception) {
+                                errorText = error.message ?: "לא הצלחנו לפרסם סטטוס"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    enabled = !busy && caption.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("פרסום סטטוס טקסט") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { imagePicker.launch("image/*") },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("הוספת תמונה") }
+                    OutlinedButton(
+                        onClick = { videoPicker.launch("video/*") },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("הוספת סרטון") }
+                }
+                Text(
+                    "הסטטוסים זמינים למשך 24 שעות. סטטוס רגיל גלוי לאנשי הקשר שלך; אפשר להעביר סטטוס ישירות לאיש קשר.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        errorText?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (busy || loading) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) { CircularProgressIndicator(modifier = Modifier.size(22.dp)) }
+        }
+
+        Text("עדכונים אחרונים", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (!loading && statuses.isEmpty()) {
+            Text("עדיין אין סטטוסים. אפשר לפרסם את הראשון שלך.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(statuses, key = { it.update.id }) { item ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        selectedStatus = item
+                        scope.launch { runCatching { repository.markViewed(item.update.id) } }
+                    }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (item.mediaUrl != null && item.update.mediaType == "image") {
+                            AsyncImage(
+                                model = item.mediaUrl,
+                                contentDescription = "תצוגה מקדימה של סטטוס",
+                                modifier = Modifier.size(54.dp),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Surface(
+                                modifier = Modifier.size(54.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Text(if (item.update.mediaType == "video") "▶" else "●")
+                                    Text(if (item.update.mediaType == "video") "וידאו" else "טקסט", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                if (item.update.authorId == item.update.recipientId) "סטטוס שהועבר" else
+                                    item.author?.displayName?.ifBlank { "משתמש Connect" } ?: "משתמש Connect",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                item.update.textContent.ifBlank {
+                                    if (item.update.mediaType == "video") "סרטון" else if (item.update.mediaType == "image") "תמונה" else "סטטוס"
+                                },
+                                maxLines = 1,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                if (item.viewedByMe) "נצפה" else "חדש",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Text("פתיחה", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+
+    selectedStatus?.let { item ->
+        AlertDialog(
+            onDismissRequest = { selectedStatus = null },
+            title = { Text(item.author?.displayName ?: "סטטוס") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (item.update.mediaType == "image" && item.mediaUrl != null) {
+                        AsyncImage(
+                            model = item.mediaUrl,
+                            contentDescription = "תמונה בסטטוס",
+                            modifier = Modifier.fillMaxWidth().height(280.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    } else if (item.update.mediaType == "video" && item.mediaUrl != null) {
+                        Button(onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(Uri.parse(item.mediaUrl), "video/*")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            })
+                        }) { Text("הפעלת הסרטון") }
+                    }
+                    if (item.update.textContent.isNotBlank()) Text(item.update.textContent)
+                    Text("תוקף עד: ${item.update.expiresAt}", style = MaterialTheme.typography.labelSmall)
+                    if (item.update.authorId == repository.run { runCatching { loadStatuses(); "" }.getOrDefault("") }) {
+                        Text("צפיות: ${item.viewerCount}", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { forwardingStatus = item.update; selectedStatus = null }) {
+                    Text("העברה לאיש קשר")
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (item.author?.id == null) Unit
+                    TextButton(onClick = { selectedStatus = null }) { Text("סגירה") }
+                }
+            }
+        )
+    }
+
+    forwardingStatus?.let { status ->
+        AlertDialog(
+            onDismissRequest = { forwardingStatus = null },
+            title = { Text("העברת סטטוס") },
+            text = {
+                if (contacts.isEmpty()) {
+                    Text("אין אנשי קשר להעביר אליהם כרגע.")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        contacts.forEach { contact ->
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        errorText = null
+                                        try {
+                                            repository.forwardStatus(status, contact.id)
+                                            forwardingStatus = null
+                                            refresh()
+                                        } catch (error: Exception) {
+                                            errorText = error.message ?: "לא הצלחנו להעביר את הסטטוס"
+                                            forwardingStatus = null
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(contact.displayName.ifBlank { contact.username ?: "איש קשר" }) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { forwardingStatus = null }) { Text("ביטול") }
+            }
+        )
+    }
+}
+
+private fun readStatusBytes(input: InputStream, maxBytes: Int): ByteArray {
+    val output = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        total += count
+        require(total <= maxBytes) { "הקובץ גדול מדי (מקסימום 50MB)" }
+        output.write(buffer, 0, count)
+    }
+    return output.toByteArray()
+}
