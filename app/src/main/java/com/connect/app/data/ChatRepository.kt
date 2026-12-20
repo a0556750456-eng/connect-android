@@ -164,6 +164,17 @@ class ChatRepository {
         return newestFirst.reversed()
     }
 
+    suspend fun otherMemberLastReadAt(conversationId: String): String? {
+        val otherMember = client.postgrest["conversation_members"].select(
+            columns = Columns.list("conversation_id, user_id, last_read_at")
+        ) {
+            eq("conversation_id", conversationId)
+            neq("user_id", currentUserId())
+            limit(1)
+        }.decodeList<ConversationMemberRow>().firstOrNull()
+        return otherMember?.lastReadAt
+    }
+
     suspend fun markConversationRead(conversationId: String) {
         client.postgrest["conversation_members"].update({
             set("last_read_at", Instant.now().toString())
