@@ -105,7 +105,9 @@ class ChatRepository {
                 val conversation = client.postgrest["conversations"].select(
                     columns = Columns.list("id, kind, title")
                 ) {
-                    eq("id", membership.conversationId)
+                    filter {
+                        eq("id", membership.conversationId)
+                    }
                     limit(1)
                 }.decodeList<ConversationRow>().firstOrNull() ?: return@runCatching null
 
@@ -114,22 +116,28 @@ class ChatRepository {
                 val otherMember = client.postgrest["conversation_members"].select(
                     columns = Columns.list("conversation_id, user_id")
                 ) {
-                    eq("conversation_id", conversation.id)
-                    neq("user_id", userId)
+                    filter {
+                        eq("conversation_id", conversation.id)
+                        neq("user_id", userId)
+                    }
                     limit(1)
                 }.decodeList<ConversationMemberRow>().firstOrNull() ?: return@runCatching null
 
                 val person = client.postgrest["profiles"].select(
                     columns = Columns.list("id, username, display_name, bio, avatar_path")
                 ) {
-                    eq("id", otherMember.userId)
+                    filter {
+                        eq("id", otherMember.userId)
+                    }
                     limit(1)
                 }.decodeList<PublicProfile>().firstOrNull() ?: return@runCatching null
 
                 val latest = client.postgrest["messages"].select(
                     columns = Columns.list("body, created_at")
                 ) {
-                    eq("conversation_id", conversation.id)
+                    filter {
+                        eq("conversation_id", conversation.id)
+                    }
                     order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
                     limit(1)
                 }.decodeList<LatestMessageRow>().firstOrNull()
@@ -240,6 +248,7 @@ class ChatRepository {
             channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
                 table = "messages"
                 filter = "conversation_id=eq.$conversationId"
+            }
         try {
             channel.subscribe()
             changes.collect { onChange() }
