@@ -31,6 +31,18 @@ class AuthRepository {
         auth.signInWith(Google)
     }
 
+    suspend fun sendPasswordResetEmail(email: String) {
+        require(email.trim().contains("@")) { "יש להזין כתובת אימייל תקינה" }
+        auth.resetPasswordForEmail(email = email.trim())
+    }
+
+    suspend fun updatePasswordAfterRecovery(newPassword: String) {
+        require(newPassword.length >= 8) { "הסיסמה חייבת להכיל לפחות 8 תווים" }
+        auth.updateUser {
+            password = newPassword
+        }
+    }
+
     suspend fun changePassword(currentPassword: String, newPassword: String) {
         auth.updateUser {
             password = newPassword
