@@ -316,27 +316,17 @@ fun CallsScreen(
                 }
             },
             confirmButton = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        enabled = !busy,
-                        onClick = { requestAccept(prominentIncomingCall) },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("ענה לשיחה") }
-                    OutlinedButton(
-                        enabled = !busy,
-                        onClick = {
-                            scope.launch {
-                                runCatching { repository.sendSignal(prominentIncomingCall, "reject") }
-                                runCatching { repository.setCallStatus(prominentIncomingCall.id, "rejected") }
-                                incoming = incoming.filterNot { it.id == prominentIncomingCall.id }
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("דחה שיחה") }
-                }
+                IncomingCallSwipeControl(
+                    enabled = !busy,
+                    onAnswer = { requestAccept(prominentIncomingCall) },
+                    onReject = {
+                        scope.launch {
+                            runCatching { repository.sendSignal(prominentIncomingCall, "reject") }
+                            runCatching { repository.setCallStatus(prominentIncomingCall.id, "rejected") }
+                            incoming = incoming.filterNot { it.id == prominentIncomingCall.id }
+                        }
+                    }
+                )
             }
         )
     }
@@ -452,3 +442,85 @@ fun CallsScreen(
     }
 }
 
+
+
+@Composable
+private fun IncomingCallSwipeControl(
+    enabled: Boolean,
+    onAnswer: () -> Unit,
+    onReject: () -> Unit
+) {
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(76.dp)
+    ) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val widthPx = with(density) { maxWidth.toPx() }
+        val knobSize = 58.dp
+        val knobPx = with(density) { knobSize.toPx() }
+        val maxOffset = ((widthPx - knobPx) / 2f).coerceAtLeast(0f)
+        val threshold = maxOffset * 0.62f
+
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceVariant
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("← ניתוק", color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.labelLarge)
+                    Text("מענה →", color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset { androidx.compose.ui.unit.IntOffset(dragOffset.toInt(), 0) }
+                        .size(knobSize)
+                        .then(
+                            if (enabled) Modifier.pointerInput(enabled, maxOffset) {
+                                androidx.compose.foundation.gestures.detectDragGestures(
+                                    onDragEnd = {
+                                        when {
+                                            dragOffset >= threshold -> {
+                                                dragOffset = 0f
+                                                onAnswer()
+                                            }
+                                            dragOffset <= -threshold -> {
+                                                dragOffset = 0f
+                                                onReject()
+                                            }
+                                            else -> dragOffset = 0f
+                                        }
+                                    },
+                                    onDragCancel = { dragOffset = 0f },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragOffset = (dragOffset + amount.x).coerceIn(-maxOffset, maxOffset)
+                                    }
+                                )
+                            } else Modifier
+                        ),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = if (dragOffset > 0) MaterialTheme.colorScheme.primary
+                        else if (dragOffset < 0) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primaryContainer,
+                    shadowElevation = 4.dp
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("↔", style = MaterialTheme.typography.headlineSmall,
+                            color = if (dragOffset == 0f) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
