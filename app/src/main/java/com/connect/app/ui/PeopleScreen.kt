@@ -218,7 +218,16 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             )
         } else if (showProfile && settingsCategory != null && settingsCategory !in listOf("profile", "account")) {
             PlaceholderSectionScreen(
-                title = settingsCategory.orEmpty(),
+                title = when (settingsCategory) {
+                    "privacy" -> "פרטיות"
+                    "calls" -> "שיחות"
+                    "notifications" -> "התראות"
+                    "storage" -> "אחסון ונתונים"
+                    "appearance" -> "מראה ושפה"
+                    "devices" -> "מכשירים מקושרים"
+                    "help" -> "עזרה ותמיכה"
+                    else -> "הגדרות"
+                },
                 subtitle = "המסך נבנה כעת. הפעולות יחוברו לאחר השלמת מבנה האפליקציה.",
                 sections = when (settingsCategory) {
                     "פרטיות" -> listOf("מי יכול לראות את הפרופיל שלי", "חסומים", "נראות וזמינות")
