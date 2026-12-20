@@ -42,6 +42,7 @@ fun CallsScreen(
     modifier: Modifier = Modifier,
     contacts: List<PublicProfile>,
     initialTarget: PublicProfile? = null,
+    initialCallId: String? = null,
     visible: Boolean = true,
     onBack: () -> Unit
 ) {
@@ -203,6 +204,24 @@ fun CallsScreen(
     LaunchedEffect(Unit) {
         runCatching { repository.observeIncomingCalls { incoming = it } }
             .onFailure { message = it.message ?: "בדיקת שיחות נכנסות נכשלה" }
+    }
+
+    // A notification may open the app before the realtime list has refreshed.
+    // Load the exact call referenced by the push so the answer dialog is available immediately.
+    LaunchedEffect(initialCallId) {
+        val callId = initialCallId ?: return@LaunchedEffect
+        runCatching {
+            val call = repository.getCall(callId)
+            if (call != null &&
+                call.calleeId == repository.currentUserId() &&
+                call.status == "ringing" &&
+                Instant.parse(call.expiresAt).isAfter(Instant.now())
+            ) {
+                incoming = (incoming.filterNot { it.id == call.id } + call)
+            }
+        }.onFailure {
+            message = it.message ?: "לא ניתן לטעון את השיחה מההתראה"
+        }
     }
 
 
