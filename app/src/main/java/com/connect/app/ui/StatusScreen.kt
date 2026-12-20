@@ -227,8 +227,7 @@ fun StatusScreen(
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
-                                if (item.update.authorId == item.update.recipientId) "סטטוס שהועבר" else
-                                    item.author?.displayName?.ifBlank { "משתמש Connect" } ?: "משתמש Connect",
+                                item.author?.displayName?.ifBlank { "משתמש Connect" } ?: "משתמש Connect",
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
@@ -275,7 +274,7 @@ fun StatusScreen(
                     }
                     if (item.update.textContent.isNotBlank()) Text(item.update.textContent)
                     Text("תוקף עד: ${item.update.expiresAt}", style = MaterialTheme.typography.labelSmall)
-                    if (item.update.authorId == repository.run { runCatching { loadStatuses(); "" }.getOrDefault("") }) {
+                    if (item.update.authorId == repository.currentUserId()) {
                         Text("צפיות: ${item.viewerCount}", style = MaterialTheme.typography.labelSmall)
                     }
                 }
@@ -287,7 +286,16 @@ fun StatusScreen(
             },
             dismissButton = {
                 Row {
-                    if (item.author?.id == null) Unit
+                    if (item.update.authorId == repository.currentUserId()) {
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching { repository.deleteStatus(item.update) }
+                                    .onFailure { errorText = it.message ?: "לא ניתן למחוק את הסטטוס" }
+                                selectedStatus = null
+                                refresh()
+                            }
+                        }) { Text("מחיקה") }
+                    }
                     TextButton(onClick = { selectedStatus = null }) { Text("סגירה") }
                 }
             }
