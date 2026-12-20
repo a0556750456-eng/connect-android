@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatMessage
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.GroupMemberSummary
+import com.connect.app.data.GroupInviteSummary
 import com.connect.app.data.GroupPollSummary
 import com.connect.app.data.PeopleRepository
 import com.connect.app.data.PublicProfile
@@ -145,6 +146,8 @@ fun ChatScreen(
     var showConversationDetails by remember { mutableStateOf(false) }
     var showGroupManagement by remember { mutableStateOf(false) }
     var groupMembers by remember { mutableStateOf<List<GroupMemberSummary>>(emptyList()) }
+    var groupInvites by remember { mutableStateOf<List<GroupInviteSummary>>(emptyList()) }
+    var newGroupInviteLink by remember { mutableStateOf<String?>(null) }
     var groupContacts by remember { mutableStateOf<List<PublicProfile>>(emptyList()) }
     var selectedNewMembers by remember { mutableStateOf<Set<String>>(emptySet()) }
     var groupTitleEdit by remember { mutableStateOf(title) }
@@ -199,6 +202,8 @@ fun ChatScreen(
                 groupTitleEdit = details.title
                 groupDescriptionEdit = details.description
                 groupMembers = chatRepository.loadGroupMembers(conversationId)
+                groupInvites = chatRepository.loadGroupInvites(conversationId)
+                newGroupInviteLink = null
                 groupContacts = PeopleRepository().contacts()
                 selectedNewMembers = emptySet()
             } catch (error: Exception) {
@@ -626,6 +631,64 @@ fun ChatScreen(
                             } finally { groupBusy = false }
                         }
                     }) { Text("שמירת פרטים") }
+                    }
+
+                    if (canManageGroup) {
+                        Text("קישורי הזמנה", fontWeight = FontWeight.SemiBold)
+                        Text("אפשר ליצור קישור זמני. הקישור מכיל קוד חד־פעמי שאינו נשמר כטקסט בשרת.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(enabled = !groupBusy, onClick = {
+                            scope.launch {
+                                groupBusy = true
+                                groupError = null
+                                try {
+                                    val invite = chatRepository.createGroupInvite(conversationId)
+                                    newGroupInviteLink = "connect://group-invite/${invite.token}"
+                                    groupInvites = chatRepository.loadGroupInvites(conversationId)
+                                    groupSuccess = "קישור הזמנה נוצר: תוקף 7 ימים ועד 20 הצטרפויות"
+                                } catch (error: Exception) {
+                                    groupError = error.message ?: "יצירת קישור ההזמנה נכשלה"
+                                } finally { groupBusy = false }
+                            }
+                        }) { Text("יצירת קישור הזמנה") }
+
+                        newGroupInviteLink?.let { inviteLink ->
+                            Text("הקישור החדש מוכן לשיתוף. שמור או שתף אותו עכשיו; הקוד המלא לא יוצג שוב.", style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("קישור לקבוצת Connect", inviteLink))
+                                    Toast.makeText(context, "קישור ההזמנה הועתק", Toast.LENGTH_SHORT).show()
+                                }) { Text("העתקה") }
+                                TextButton(onClick = {
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, inviteLink)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "שיתוף קישור לקבוצה"))
+                                }) { Text("שיתוף") }
+                            }
+                        }
+
+                        groupInvites.forEach { invite ->
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${invite.usesCount}/${invite.maxUses} הצטרפויות", style = MaterialTheme.typography.bodyMedium)
+                                    Text("בתוקף עד ${invite.expiresAt.take(16).replace("T", " ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(enabled = !groupBusy, onClick = {
+                                    scope.launch {
+                                        groupBusy = true
+                                        try {
+                                            chatRepository.revokeGroupInvite(invite.id)
+                                            groupInvites = chatRepository.loadGroupInvites(conversationId)
+                                            groupSuccess = "קישור ההזמנה בוטל"
+                                        } catch (error: Exception) {
+                                            groupError = error.message ?: "ביטול הקישור נכשל"
+                                        } finally { groupBusy = false }
+                                    }
+                                }) { Text("ביטול") }
+                            }
+                        }
                     }
 
                     Text("משתתפים (${groupMembers.size}/50)", fontWeight = FontWeight.SemiBold)
