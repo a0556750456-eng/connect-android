@@ -23,9 +23,9 @@ as $$
                 select count(*)::integer
                 from public.group_poll_votes v
                 where v.message_id = p.message_id
-                  and v.option_index = option_index
+                  and v.option_index = option.option_index
             )
-            from pg_catalog.generate_series(0, pg_catalog.jsonb_array_length(p.options) - 1) as option_index
+            from pg_catalog.generate_series(0, pg_catalog.jsonb_array_length(p.options) - 1) as option(option_index)
         ) as vote_counts,
         (
             select v.option_index
