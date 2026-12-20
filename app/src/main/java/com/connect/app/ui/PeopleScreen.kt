@@ -870,52 +870,77 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     contacts.forEach { person ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceVariant
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surface
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                AsyncImage(
-                                    model = repository.avatarUrl(person.avatarPath),
-                                    contentDescription = "תמונת פרופיל",
-                                    modifier = Modifier.size(48.dp).clip(CircleShape),
-                                    contentScale = ContentScale.Crop
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(person.displayName.ifBlank { "משתמש Connect" }, fontWeight = FontWeight.SemiBold)
-                                    Text(person.username?.let { "@$it" } ?: "ללא שם משתמש", style = MaterialTheme.typography.bodySmall)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    AsyncImage(
+                                        model = repository.avatarUrl(person.avatarPath),
+                                        contentDescription = "תמונת פרופיל",
+                                        modifier = Modifier.size(52.dp).clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            person.displayName.ifBlank { "משתמש Connect" },
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            person.username?.let { "@$it" } ?: "ללא שם משתמש",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                                TextButton(onClick = { selectedContact = person }) { Text("פרטים") }
-                                TextButton(
-                                    enabled = !openingChat,
-                                    onClick = {
-                                        scope.launch {
-                                            openingChat = true
-                                            try {
-                                                activeChatPerson = person
-                                                activeConversationId = chatRepository.openOrCreateDirectConversation(person.id)
-                                                message = null
-                                            } catch (error: Exception) {
-                                                activeChatPerson = null
-                                                message = error.message ?: "לא הצלחנו לפתוח שיחה"
-                                            } finally {
-                                                openingChat = false
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                ) {
+                                    TextButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { selectedContact = person }
+                                    ) { Text("פרטים") }
+                                    TextButton(
+                                        modifier = Modifier.weight(1f),
+                                        enabled = !openingChat,
+                                        onClick = {
+                                            scope.launch {
+                                                openingChat = true
+                                                try {
+                                                    activeChatPerson = person
+                                                    activeConversationId = chatRepository.openOrCreateDirectConversation(person.id)
+                                                    message = null
+                                                } catch (error: Exception) {
+                                                    activeChatPerson = null
+                                                    message = error.message ?: "לא הצלחנו לפתוח שיחה"
+                                                } finally {
+                                                    openingChat = false
+                                                }
                                             }
                                         }
-                                    }
-                                ) { Text("שיחה") }
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        try {
-                                            repository.removeContact(person.id)
-                                            contacts = contacts.filterNot { it.id == person.id }
-                                        } catch (error: Exception) {
-                                            message = error.message ?: "לא הצלחנו להסיר איש קשר"
+                                    ) { Text("שיחה") }
+                                    TextButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            scope.launch {
+                                                try {
+                                                    repository.removeContact(person.id)
+                                                    contacts = contacts.filterNot { it.id == person.id }
+                                                } catch (error: Exception) {
+                                                    message = error.message ?: "לא הצלחנו להסיר איש קשר"
+                                                }
+                                            }
                                         }
-                                    }
-                                }) { Text("הסרה") }
+                                    ) { Text("הסרה", color = MaterialTheme.colorScheme.error) }
+                                }
                             }
                         }
                     }
