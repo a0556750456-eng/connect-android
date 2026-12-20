@@ -1,0 +1,3 @@
+# Copy these values into local.properties (do not commit local.properties)
+SUPABASE_URL=https://wayqgxtgcbkarbvfkneh.supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_WITH_YOUR_PROJECT_KEY
