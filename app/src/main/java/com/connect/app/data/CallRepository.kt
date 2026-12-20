@@ -65,6 +65,8 @@ class CallRepository {
     private val currentUserId get() = client.auth.currentSessionOrNull()?.user?.id
         ?: error("צריך להתחבר מחדש לחשבון")
 
+    fun currentUserId(): String? = client.auth.currentSessionOrNull()?.user?.id
+
     suspend fun startCall(otherUserId: String, mediaType: String): String {
         require(mediaType == "audio" || mediaType == "video") { "סוג השיחה אינו נתמך" }
         require(otherUserId.isNotBlank() && otherUserId != currentUserId) {
@@ -165,6 +167,7 @@ class CallRepository {
         }
         try {
             channel.subscribe()
+            onSignals(loadSignals(callId))
             changes.collect { onSignals(loadSignals(callId)) }
         } finally {
             channel.unsubscribe()
