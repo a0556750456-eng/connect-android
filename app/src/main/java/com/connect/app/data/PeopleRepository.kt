@@ -4,6 +4,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.OtpType
+import io.github.jan.supabase.storage.storage
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import io.github.jan.supabase.postgrest.postgrest
 
 @Serializable
@@ -38,6 +42,66 @@ eq("id", userId)
         }.decodeList<PublicProfile>().firstOrNull()
     }
 
+    fun avatarUrl(path: String?): String? = path?.let {
+        if (it.startsWith("http")) it else client.storage["avatars"].publicUrl(it)
+    }
+
+    suspend fun uploadMyAvatar(bytes: ByteArray, contentType: String) {
+        require(bytes.isNotEmpty() && bytes.size <= 5 * 1024 * 1024) { "התמונה חייבת להיות עד 5MB" }
+        require(contentType.startsWith("image/")) { "יש לבחור קובץ תמונה" }
+        val userId = currentUserId() ?: error("צריך להתחבר מחדש לחשבון")
+        val extension = when (contentType.substringAfter("/", "").lowercase()) {
+            "png" -> "png"
+            "webp" -> "webp"
+            else -> "jpg"
+        }
+        val path = "$userId/avatar.$extension"
+        client.storage["avatars"].upload(path, bytes) {
+            upsert = true
+            this.contentType = io.ktor.http.ContentType.parse(contentType)
+        }
+        client.postgrest["profiles"].update({
+            set("avatar_path", path)
+        }) {
+            filter { eq("id", userId) }
+        }
+    }
+
+    suspend fun requestPhoneChange(phone: String) {
+        client.auth.updateUser { this.phone = normalizePhone(phone) }
+    }
+
+    suspend fun verifyPhoneChange(phone: String, token: String) {
+        require(token.matches(Regex("^[0-9]{6}$"))) { "יש להזין קוד בן 6 ספרות" }
+        client.auth.verifyPhoneOtp(
+            type = OtpType.Phone.PHONE_CHANGE,
+            phone = normalizePhone(phone),
+            token = token
+        )
+    }
+
+    suspend fun findByVerifiedPhone(phone: String): List<PublicProfile> {
+        return client.postgrest.rpc(
+            function = "find_profile_by_verified_phone",
+            parameters = buildJsonObject { put("p_phone", normalizePhone(phone)) }
+        ).decodeList<PublicProfile>()
+    }
+
+    private fun normalizePhone(raw: String): String {
+        val compact = raw.trim().replace(Regex("[\\s()-]"), "")
+        val normalized = when {
+            compact.startsWith("+") -> compact
+            compact.startsWith("00") -> "+" + compact.drop(2)
+            compact.matches(Regex("^05[0-9]{8}$")) -> "+972" + compact.drop(1)
+            compact.matches(Regex("^5[0-9]{8}$")) -> "+972" + compact
+            else -> compact
+        }
+        require(normalized.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
+            "יש להזין מספר בפורמט בינלאומי, למשל ‎+972501234567"
+        }
+        return normalized
+    }
+
     suspend fun updateMyProfile(displayName: String, username: String, bio: String) {
         val userId = currentUserId() ?: error("צריך להתחבר מחדש לחשבון")
         val cleanName = displayName.trim()
@@ -65,6 +129,10 @@ eq("id", userId)
         val query = term.trim()
         if (query.length < 2) return emptyList()
         val userId = currentUserId() ?: return emptyList()
+        val compact = query.trim().replace(Regex("[\\s()-]"), "")
+        if (compact.matches(Regex("^\\+?[0-9]{8,15}$")) || compact.matches(Regex("^0[0-9]{9}$"))) {
+            return findByVerifiedPhone(compact)
+        }
         val byName = client.postgrest["profiles"].select(columns = profileColumns) {
             filter {
 ilike("display_name", "%$query%")
