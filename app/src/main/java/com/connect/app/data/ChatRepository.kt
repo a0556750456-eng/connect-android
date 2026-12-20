@@ -126,6 +126,16 @@ private data class GroupMemberRow(
 private data class GroupDetailsRow(val title: String? = null, val description: String? = null)
 
 @Serializable
+private data class GroupPollSummaryRow(
+    @SerialName("message_id") val messageId: String,
+    @SerialName("created_by") val createdBy: String,
+    val options: List<String>,
+    @SerialName("is_closed") val isClosed: Boolean,
+    @SerialName("vote_counts") val voteCounts: List<Int>,
+    @SerialName("my_option_index") val myOptionIndex: Int? = null
+)
+
+@Serializable
 private data class GroupPollRow(
     @SerialName("message_id") val messageId: String,
     @SerialName("created_by") val createdBy: String,
@@ -307,32 +317,17 @@ class ChatRepository {
     }
 
     suspend fun loadGroupPolls(conversationId: String): List<GroupPollSummary> {
-        val polls = client.postgrest["group_polls"].select(
-            columns = Columns.list("message_id, created_by, options, is_closed")
-        ) {
-            filter { eq("conversation_id", conversationId) }
-            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
-            limit(100)
-        }.decodeList<GroupPollRow>()
-        val currentUser = currentUserId()
-        return polls.map { poll ->
-            val votes = client.postgrest["group_poll_votes"].select(
-                columns = Columns.list("user_id, option_index")
-            ) {
-                filter { eq("message_id", poll.messageId) }
-                limit(500)
-            }.decodeList<GroupPollVoteRow>()
-            val counts = MutableList(poll.options.size) { 0 }
-            votes.forEach { vote ->
-                if (vote.optionIndex in counts.indices) counts[vote.optionIndex]++
-            }
+        return client.postgrest.rpc(
+            "get_group_poll_summaries",
+            buildJsonObject { put("p_conversation_id", conversationId) }
+        ).decodeList<GroupPollSummaryRow>().map { poll ->
             GroupPollSummary(
                 messageId = poll.messageId,
                 createdBy = poll.createdBy,
                 options = poll.options,
                 isClosed = poll.isClosed,
-                voteCounts = counts,
-                myOptionIndex = votes.firstOrNull { it.userId == currentUser }?.optionIndex
+                voteCounts = poll.voteCounts,
+                myOptionIndex = poll.myOptionIndex
             )
         }
     }
