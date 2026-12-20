@@ -5,8 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -301,7 +301,7 @@ fun CallsScreen(
             Button(onClick = { endCall() }, modifier = Modifier.fillMaxWidth()) { Text("סיום שיחה") }
         }
     } else {
-        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("שיחות", style = MaterialTheme.typography.headlineSmall)
                 Spacer(Modifier.weight(1f))
@@ -339,8 +339,8 @@ fun CallsScreen(
             }
             Text("אנשי קשר", style = MaterialTheme.typography.titleMedium)
             if (contacts.isEmpty()) Text("הוסף איש קשר כדי להתחיל שיחה.")
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(contacts, key = { it.id }) { person ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                contacts.forEach { person ->
                     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceVariant) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
