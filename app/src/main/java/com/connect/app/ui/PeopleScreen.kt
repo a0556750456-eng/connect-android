@@ -573,6 +573,19 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                     activeConversationKind = "group"
                     activeConversationId = id
                 },
+                initialInviteToken = (activity as? com.connect.app.MainActivity)?.pendingGroupInviteToken,
+                onJoinGroupInvite = { token ->
+                    val groupId = chatRepository.joinGroupByInvite(token)
+                    val details = chatRepository.loadGroupDetails(groupId)
+                    activeChatPerson = PublicProfile(id = "", displayName = details.title.ifBlank { "קבוצה" })
+                    activeConversationKind = "group"
+                    activeConversationId = groupId
+                    showConversations = false
+                    showProfile = false
+                    showUpdates = false
+                    showCalls = false
+                    (activity as? com.connect.app.MainActivity)?.consumeGroupInviteIntent()
+                },
                 onOpenConversation = { conversation ->
                     activeChatPerson = PublicProfile(
                         id = "",
