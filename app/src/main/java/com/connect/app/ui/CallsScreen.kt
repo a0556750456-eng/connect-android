@@ -39,8 +39,11 @@ import java.time.Instant
 
 @Composable
 fun CallsScreen(
+    modifier: Modifier = Modifier,
     contacts: List<PublicProfile>,
     initialTarget: PublicProfile? = null,
+    initialCallId: String? = null,
+    visible: Boolean = true,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -147,9 +150,11 @@ fun CallsScreen(
         busy = true
         scope.launch {
             try {
+                // Prepare the local WebRTC engine before telling the caller we accepted.
+                createEngine(call)
+                check(engine != null) { "לא ניתן לאתחל את מנוע השיחה" }
                 repository.setCallStatus(call.id, "accepted")
                 active = call
-                createEngine(call)
             } catch (e: Exception) {
                 closeCall()
                 message = e.message ?: "לא הצלחנו לענות לשיחה"
@@ -199,6 +204,24 @@ fun CallsScreen(
     LaunchedEffect(Unit) {
         runCatching { repository.observeIncomingCalls { incoming = it } }
             .onFailure { message = it.message ?: "בדיקת שיחות נכנסות נכשלה" }
+    }
+
+    // A notification may open the app before the realtime list has refreshed.
+    // Load the exact call referenced by the push so the answer dialog is available immediately.
+    LaunchedEffect(initialCallId) {
+        val callId = initialCallId ?: return@LaunchedEffect
+        runCatching {
+            val call = repository.getCall(callId)
+            if (call != null &&
+                call.calleeId == repository.currentUserId() &&
+                call.status == "ringing" &&
+                Instant.parse(call.expiresAt).isAfter(Instant.now())
+            ) {
+                incoming = (incoming.filterNot { it.id == call.id } + call)
+            }
+        }.onFailure {
+            message = it.message ?: "לא ניתן לטעון את השיחה מההתראה"
+        }
     }
 
 
@@ -311,11 +334,11 @@ fun CallsScreen(
         onDispose { if (attached && current != null && view != null) current.detachRemoteRenderer(view) }
     }
 
-    BackHandler(enabled = active != null) { endCall() }
+    BackHandler(enabled = visible && active != null) { endCall() }
 
     // Show incoming calls immediately and prominently, not only in the call list.
     val prominentIncomingCall = incoming.firstOrNull()
-    if (active == null && prominentIncomingCall != null) {
+    if (visible && active == null && prominentIncomingCall != null) {
         val caller = contacts.firstOrNull { it.id == prominentIncomingCall.callerId }
         AlertDialog(
             onDismissRequest = { },
@@ -335,7 +358,7 @@ fun CallsScreen(
                         enabled = !busy,
                         onClick = { requestAccept(prominentIncomingCall) },
                         modifier = Modifier.weight(1f)
-                    ) { Text("ענה לשיחה") }
+                    ) { Text("ענה") }
                     OutlinedButton(
                         enabled = !busy,
                         onClick = {
@@ -346,24 +369,27 @@ fun CallsScreen(
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("דחה שיחה") }
+                    ) { Text("דחה") }
                 }
             }
         )
     }
 
-    if (active != null) {
+    if (visible && active != null) {
         val call = active!!
         val myId = repository.currentUserId().orEmpty()
         val otherId = if (call.callerId == myId) call.calleeId else call.callerId
         val other = contacts.firstOrNull { it.id == otherId }
-        Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Text(if (call.mediaType == "video") "שיחת וידאו" else "שיחה קולית", style = MaterialTheme.typography.headlineSmall)
             Text(other?.displayName ?: "שיחת Connect", style = MaterialTheme.typography.titleLarge)
             Text(status, color = MaterialTheme.colorScheme.primary)
             if (call.mediaType == "video") {
-                Box(Modifier.fillMaxWidth().weight(1f)) {
+                Box(Modifier.fillMaxWidth().height(220.dp)) {
                     AndroidView(factory = { ctx -> SurfaceViewRenderer(ctx).also { remoteRenderer = it } }, modifier = Modifier.fillMaxSize())
                     AndroidView(factory = { ctx -> SurfaceViewRenderer(ctx).also { localRenderer = it } },
                         modifier = Modifier.align(Alignment.BottomEnd).size(118.dp, 160.dp).padding(8.dp))
@@ -372,13 +398,13 @@ fun CallsScreen(
                     Text(if (cameraOn) "כיבוי מצלמה" else "הפעלת מצלמה")
                 }
             } else {
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(12.dp))
                 Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
                     Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
                         Icon(Icons.Filled.Call, contentDescription = "שיחה קולית", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(76.dp))
                     }
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(12.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { micOn = !micOn; engine?.setMicrophoneEnabled(micOn) }) {
@@ -395,10 +421,10 @@ fun CallsScreen(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
                 )
-            ) { Text("ניתוק שיחה") }
+            ) { Text("נתק שיחה") }
         }
-    } else {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    } else if (visible) {
+        Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("שיחות", style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
@@ -428,7 +454,7 @@ fun CallsScreen(
                                         runCatching { repository.setCallStatus(call.id, "rejected") }
                                         incoming = incoming.filterNot { it.id == call.id }
                                     }
-                                }) { Text("דחייה") }
+                                }) { Text("דחה") }
                             }
                         }
                     }
@@ -453,11 +479,11 @@ fun CallsScreen(
         }
     }
 
-    if (busy) AlertDialog(onDismissRequest = { }, title = { Text("מתחבר") },
+    if (visible && busy) AlertDialog(onDismissRequest = { }, title = { Text("מתחבר") },
         text = { Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(24.dp)); Spacer(Modifier.width(12.dp)); Text("מכין את השיחה...")
         } }, confirmButton = { })
-    message?.let { error ->
+    if (visible) message?.let { error ->
         AlertDialog(onDismissRequest = { message = null }, title = { Text("הודעה בשיחה") },
             text = { Text(error) }, confirmButton = { TextButton(onClick = { message = null }) { Text("סגירה") } })
     }

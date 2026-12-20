@@ -119,6 +119,7 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
     var activeChatPerson by remember { mutableStateOf<PublicProfile?>(null) }
     var selectedContact by remember { mutableStateOf<PublicProfile?>(null) }
     var callTarget by remember { mutableStateOf<PublicProfile?>(null) }
+    var pendingIncomingCallId by remember { mutableStateOf<String?>(null) }
     var openingChat by remember { mutableStateOf(false) }
     var showConversations by remember { mutableStateOf(true) }
     var showProfile by remember { mutableStateOf(false) }
@@ -244,6 +245,7 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                     }
                 }
                 "call" -> {
+                    pendingIncomingCallId = pendingPushIntent.getStringExtra("call_id")
                     callTarget = null
                     activeConversationId = null
                     selectedContact = null
@@ -397,16 +399,6 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
             StatusScreen(
                 contacts = contacts,
                 modifier = Modifier.padding(innerPadding)
-            )
-        } else if (showCalls) {
-            CallsScreen(
-                contacts = contacts,
-                initialTarget = callTarget,
-                onBack = {
-                    callTarget = null
-                    showCalls = false
-                    showConversations = false
-                }
             )
         } else if (showProfile && settingsCategory == "notifications") {
             NotificationSettingsScreen(
@@ -1061,6 +1053,18 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
         }
     }
         }
+        CallsScreen(
+            modifier = Modifier.fillMaxSize(),
+            contacts = contacts,
+            initialTarget = callTarget,
+            initialCallId = pendingIncomingCallId,
+            visible = showCalls,
+            onBack = {
+                callTarget = null
+                showCalls = false
+                showConversations = false
+            }
+        )
     }
 }
 
