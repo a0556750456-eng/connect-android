@@ -1,6 +1,10 @@
 package com.connect.app.data
 
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.storage.storage
 import io.github.jan.supabase.realtime.PostgresAction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerialName
@@ -70,7 +74,7 @@ data class ConversationSummary(
 
 class ChatRepository {
     private val client get() = SupabaseProvider.client
-    private val auth get() = client.gotrue
+    private val auth get() = client.auth
 
     fun currentUserId(): String =
         auth.currentSessionOrNull()?.user?.id ?: error("צריך להתחבר מחדש לחשבון")
