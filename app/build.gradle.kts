@@ -48,6 +48,9 @@ android {
         buildConfigField("String", "FIREBASE_APPLICATION_ID", "\"$firebaseApplicationId\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"$firebaseProjectId\"")
         buildConfigField("String", "FIREBASE_SENDER_ID", "\"$firebaseSenderId\"")
+        buildConfigField("String", "TURN_SERVER_URLS", asBuildConfigString(turnServerUrls))
+        buildConfigField("String", "TURN_SERVER_USERNAME", asBuildConfigString(turnServerUsername))
+        buildConfigField("String", "TURN_SERVER_CREDENTIAL", asBuildConfigString(turnServerCredential))
     }
 
     signingConfigs {
