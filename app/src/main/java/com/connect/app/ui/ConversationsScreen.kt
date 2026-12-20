@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -43,6 +44,12 @@ fun ConversationsScreen(
     var loading by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var searchText by remember { mutableStateOf("") }
+    var unreadOnly by remember { mutableStateOf(false) }
+    val visibleConversations = conversations.filter { conversation ->
+        (!unreadOnly || conversation.unreadCount > 0) &&
+            (searchText.isBlank() || conversation.displayName.contains(searchText, ignoreCase = true) ||
+                conversation.lastMessage.contains(searchText, ignoreCase = true))
+    }
 
     fun refresh() {
         scope.launch {
@@ -85,27 +92,37 @@ fun ConversationsScreen(
                 placeholder = { Text("חיפוש בשיחות") }
             )
 
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !unreadOnly, onClick = { unreadOnly = false }, label = { Text("הכול") })
+                FilterChip(selected = unreadOnly, onClick = { unreadOnly = true }, label = { Text("לא נקראו") })
+            }
+
             if (loading) {
                 Column(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) { CircularProgressIndicator() }
-            } else if (conversations.isEmpty()) {
+            } else if (visibleConversations.isEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text("עדיין אין שיחות")
-                    Text("פתח שיחה דרך אחד מאנשי הקשר שלך.", style = MaterialTheme.typography.bodySmall)
+                    Text(if (conversations.isEmpty()) "עדיין אין שיחות" else "לא נמצאו שיחות מתאימות")
+                    Text(
+                        if (conversations.isEmpty()) "פתח שיחה דרך אחד מאנשי הקשר שלך."
+                        else "נסה לשנות את החיפוש או את מסנן ההודעות.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (searchText.isNotBlank()) TextButton(onClick = { searchText = "" }) { Text("ניקוי החיפוש") }
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(conversations.filter { it.displayName.contains(searchText, ignoreCase = true) || it.lastMessage.contains(searchText, ignoreCase = true) }, key = { it.conversationId }) { conversation ->
+                    items(visibleConversations, key = { it.conversationId }) { conversation ->
                         Surface(
                             modifier = Modifier.fillMaxWidth().clickable { onOpenConversation(conversation) },
                             color = MaterialTheme.colorScheme.surfaceVariant,
