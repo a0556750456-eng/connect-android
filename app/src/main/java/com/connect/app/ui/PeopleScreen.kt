@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.connect.app.data.PeopleRepository
 import com.connect.app.data.ChatRepository
@@ -69,6 +71,16 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var totalDownloadBytes by remember { mutableStateOf(0L) }
     var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
+    var showAccountSettings by remember { mutableStateOf(false) }
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmNewPassword by remember { mutableStateOf("") }
+    var accountBusy by remember { mutableStateOf(false) }
+    var accountMessage by remember { mutableStateOf<String?>(null) }
+    var accountMessageIsError by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var deletePassword by remember { mutableStateOf("") }
+    var deleteConfirmation by remember { mutableStateOf("") }
     val activity = LocalContext.current as? ComponentActivity
 
     fun refresh() {
@@ -147,6 +159,9 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 }, enabled = !checkingUpdate && !installingUpdate) {
                     Text(if (checkingUpdate) "בודק..." else "עדכונים")
                 }
+                TextButton(onClick = { showAccountSettings = !showAccountSettings; accountMessage = null }) {
+                    Text(if (showAccountSettings) "סגירת הגדרות" else "חשבון")
+                }
                 TextButton(onClick = { showConversations = true }) { Text("שיחות") }
                 TextButton(onClick = onSignOut) { Text("התנתקות") }
             }
@@ -217,6 +232,134 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                         if (it.bio.isNotBlank()) Text(it.bio)
                     }
                 }
+            }
+
+            if (showAccountSettings) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("אבטחת החשבון", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("החלפת סיסמה")
+                        OutlinedTextField(
+                            value = currentPassword,
+                            onValueChange = { currentPassword = it; accountMessage = null },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            label = { Text("סיסמה נוכחית") }
+                        )
+                        OutlinedTextField(
+                            value = newPassword,
+                            onValueChange = { newPassword = it; accountMessage = null },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            label = { Text("סיסמה חדשה (לפחות 8 תווים)") }
+                        )
+                        OutlinedTextField(
+                            value = confirmNewPassword,
+                            onValueChange = { confirmNewPassword = it; accountMessage = null },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            label = { Text("אימות סיסמה חדשה") }
+                        )
+                        Button(
+                            enabled = !accountBusy && currentPassword.isNotBlank() &&
+                                newPassword.length >= 8 && newPassword == confirmNewPassword,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                scope.launch {
+                                    accountBusy = true
+                                    accountMessage = null
+                                    try {
+                                        repository.changePassword(currentPassword, newPassword)
+                                        currentPassword = ""
+                                        newPassword = ""
+                                        confirmNewPassword = ""
+                                        accountMessage = "הסיסמה עודכנה בהצלחה"
+                                        accountMessageIsError = false
+                                    } catch (error: Exception) {
+                                        accountMessage = error.message ?: "לא הצלחנו לעדכן את הסיסמה"
+                                        accountMessageIsError = true
+                                    } finally {
+                                        accountBusy = false
+                                    }
+                                }
+                            }
+                        ) {
+                            if (accountBusy) CircularProgressIndicator()
+                            else Text("עדכון סיסמה")
+                        }
+                        accountMessage?.let {
+                            Text(it, color = if (accountMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        }
+                        Text("מחיקת חשבון", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("המחיקה מסירה את החשבון ואת הנתונים האישיים המשויכים אליו. לא ניתן לבטל אותה.")
+                        TextButton(
+                            enabled = !accountBusy,
+                            onClick = {
+                                deletePassword = ""
+                                deleteConfirmation = ""
+                                showDeleteDialog = true
+                            }
+                        ) { Text("מחיקת החשבון", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+
+            if (showDeleteDialog) {
+                AlertDialog(
+                    onDismissRequest = { if (!accountBusy) showDeleteDialog = false },
+                    title = { Text("מחיקת חשבון לצמיתות") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("הפעולה תמחק את החשבון, הפרופיל, אנשי הקשר, הודעות שנשלחו והיסטוריית השיחות. אי אפשר לשחזר את הנתונים לאחר המחיקה.")
+                            OutlinedTextField(
+                                value = deletePassword,
+                                onValueChange = { deletePassword = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                label = { Text("הסיסמה הנוכחית") }
+                            )
+                            OutlinedTextField(
+                                value = deleteConfirmation,
+                                onValueChange = { deleteConfirmation = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                label = { Text("כתוב מחק כדי לאשר") }
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = !accountBusy && deletePassword.isNotBlank() && deleteConfirmation == "מחק",
+                            onClick = {
+                                scope.launch {
+                                    accountBusy = true
+                                    accountMessage = null
+                                    try {
+                                        repository.deleteAccount(deletePassword)
+                                        showDeleteDialog = false
+                                        onSignOut()
+                                    } catch (error: Exception) {
+                                        accountMessage = error.message ?: "מחיקת החשבון נכשלה"
+                                        accountMessageIsError = true
+                                    } finally {
+                                        accountBusy = false
+                                    }
+                                }
+                            }
+                        ) { Text(if (accountBusy) "מוחק..." else "מחיקה לצמיתות", color = MaterialTheme.colorScheme.error) }
+                    },
+                    dismissButton = {
+                        TextButton(enabled = !accountBusy, onClick = { showDeleteDialog = false }) { Text("ביטול") }
+                    }
+                )
             }
 
             Text("עריכת הפרופיל", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
