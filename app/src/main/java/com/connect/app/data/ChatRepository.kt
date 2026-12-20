@@ -43,6 +43,15 @@ private data class NewChatMessage(
 )
 
 @Serializable
+private data class NewLiveLocationMessage(
+    val id: String,
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String,
+    @SerialName("message_type") val messageType: String = "live_location"
+)
+
+@Serializable
 private data class ConversationMemberRow(
     @SerialName("conversation_id") val conversationId: String,
     @SerialName("user_id") val userId: String,
@@ -245,18 +254,62 @@ eq("id", otherMember.userId)
         latitude: Double,
         longitude: Double,
         live: Boolean
-    ) {
+    ): String? {
         require(latitude in -90.0..90.0 && longitude in -180.0..180.0) {
             "נתוני המיקום אינם תקינים"
         }
+        val userId = currentUserId()
+        val body = "$latitude,$longitude"
+        if (!live) {
+            client.postgrest["messages"].insert(
+                NewChatMessage(
+                    conversationId = conversationId,
+                    senderId = userId,
+                    body = body,
+                    messageType = "location"
+                )
+            )
+            return null
+        }
+        val messageId = UUID.randomUUID().toString()
         client.postgrest["messages"].insert(
-            NewChatMessage(
+            NewLiveLocationMessage(
+                id = messageId,
                 conversationId = conversationId,
-                senderId = currentUserId(),
-                body = "$latitude,$longitude",
-                messageType = if (live) "live_location" else "location"
+                senderId = userId,
+                body = body
             )
         )
+        return messageId
+    }
+
+    suspend fun updateLiveLocationMessage(messageId: String, latitude: Double, longitude: Double) {
+        require(latitude in -90.0..90.0 && longitude in -180.0..180.0) {
+            "נתוני המיקום אינם תקינים"
+        }
+        client.postgrest["messages"].update({
+            set("body", "$latitude,$longitude")
+            set("edited_at", Instant.now().toString())
+        }) {
+            filter {
+                eq("id", messageId)
+                eq("sender_id", currentUserId())
+                eq("message_type", "live_location")
+            }
+        }
+    }
+
+    suspend fun endLiveLocationMessage(messageId: String) {
+        client.postgrest["messages"].update({
+            set("message_type", "live_location_ended")
+            set("edited_at", Instant.now().toString())
+        }) {
+            filter {
+                eq("id", messageId)
+                eq("sender_id", currentUserId())
+                eq("message_type", "live_location")
+            }
+        }
     }
 
     suspend fun sendTextMessage(conversationId: String, text: String) {
