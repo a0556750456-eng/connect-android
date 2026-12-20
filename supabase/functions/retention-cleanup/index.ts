@@ -43,13 +43,16 @@ Deno.serve(async (req: Request) => {
 
       if (!dryRun) {
         for (let i = 0; i < paths.length; i += 100) {
-          const { error } = await admin.storage.from("chat-media").remove(paths.slice(i, i + 100));
+          const chunk = paths.slice(i, i + 100);
+          const { error } = await admin.storage.from("chat-media").remove(chunk);
           if (error) throw error;
-          deletedFiles += paths.slice(i, i + 100).length;
+          deletedFiles += chunk.length;
         }
         const { error } = await admin.from("messages").delete().in("id", oldMessages.map((m) => m.id));
         if (error) throw error;
         deletedMessages += oldMessages.length;
+      } else {
+        break;
       }
       if (oldMessages.length < batchSize) break;
     }
