@@ -400,6 +400,7 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
             )
         } else if (showCalls) {
             CallsScreen(
+                modifier = Modifier.padding(innerPadding),
                 contacts = contacts,
                 initialTarget = callTarget,
                 onBack = {
