@@ -115,6 +115,7 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
     var bio by remember { mutableStateOf("") }
     var savingProfile by remember { mutableStateOf(false) }
     var activeConversationId by remember { mutableStateOf<String?>(null) }
+    var activeConversationKind by remember { mutableStateOf("direct") }
     var activeChatPerson by remember { mutableStateOf<PublicProfile?>(null) }
     var selectedContact by remember { mutableStateOf<PublicProfile?>(null) }
     var callTarget by remember { mutableStateOf<PublicProfile?>(null) }
@@ -221,6 +222,7 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                     val conversationId = pendingPushIntent.getStringExtra("conversation_id")
                     if (!conversationId.isNullOrBlank()) {
                         activeChatPerson = PublicProfile(id = "", displayName = "שיחה")
+                        activeConversationKind = "direct"
                         activeConversationId = conversationId
                         selectedContact = null
                         showCalls = false
@@ -271,7 +273,8 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
             conversationId = conversationId,
             title = activeChatPerson?.displayName?.ifBlank { "שיחה" } ?: "שיחה",
             chatRepository = chatRepository,
-            onBack = { activeConversationId = null; activeChatPerson = null }
+            onBack = { activeConversationId = null; activeChatPerson = null; activeConversationKind = "direct" },
+            isGroup = activeConversationKind == "group"
         )
         return
     }
@@ -566,6 +569,7 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                 contacts = contacts,
                 onGroupCreated = { id, title ->
                     activeChatPerson = PublicProfile(id = "", displayName = title)
+                    activeConversationKind = "group"
                     activeConversationId = id
                 },
                 onOpenConversation = { conversation ->
@@ -574,6 +578,7 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                         displayName = conversation.displayName,
                         username = conversation.username
                     )
+                    activeConversationKind = conversation.kind
                     activeConversationId = conversation.conversationId
                 },
                 onBack = { },
