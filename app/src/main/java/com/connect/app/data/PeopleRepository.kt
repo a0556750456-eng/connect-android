@@ -75,7 +75,7 @@ eq("id", userId)
         require(token.matches(Regex("^[0-9]{6}$"))) { "יש להזין קוד בן 6 ספרות" }
         client.auth.verifyPhoneOtp(
             type = OtpType.Phone.PHONE_CHANGE,
-            phone = normalizePhone(phone),
+            phoneNumber = normalizePhone(phone),
             token = token
         )
     }
