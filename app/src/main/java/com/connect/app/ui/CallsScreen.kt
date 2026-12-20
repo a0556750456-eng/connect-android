@@ -42,6 +42,7 @@ fun CallsScreen(
     modifier: Modifier = Modifier,
     contacts: List<PublicProfile>,
     initialTarget: PublicProfile? = null,
+    visible: Boolean = true,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -148,9 +149,11 @@ fun CallsScreen(
         busy = true
         scope.launch {
             try {
+                // Prepare the local WebRTC engine before telling the caller we accepted.
+                createEngine(call)
+                check(engine != null) { "לא ניתן לאתחל את מנוע השיחה" }
                 repository.setCallStatus(call.id, "accepted")
                 active = call
-                createEngine(call)
             } catch (e: Exception) {
                 closeCall()
                 message = e.message ?: "לא הצלחנו לענות לשיחה"
@@ -312,11 +315,11 @@ fun CallsScreen(
         onDispose { if (attached && current != null && view != null) current.detachRemoteRenderer(view) }
     }
 
-    BackHandler(enabled = active != null) { endCall() }
+    BackHandler(enabled = visible && active != null) { endCall() }
 
     // Show incoming calls immediately and prominently, not only in the call list.
     val prominentIncomingCall = incoming.firstOrNull()
-    if (active == null && prominentIncomingCall != null) {
+    if (visible && active == null && prominentIncomingCall != null) {
         val caller = contacts.firstOrNull { it.id == prominentIncomingCall.callerId }
         AlertDialog(
             onDismissRequest = { },
@@ -353,7 +356,7 @@ fun CallsScreen(
         )
     }
 
-    if (active != null) {
+    if (visible && active != null) {
         val call = active!!
         val myId = repository.currentUserId().orEmpty()
         val otherId = if (call.callerId == myId) call.calleeId else call.callerId
@@ -401,7 +404,7 @@ fun CallsScreen(
                 )
             ) { Text("ניתוק שיחה") }
         }
-    } else {
+    } else if (visible) {
         Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("שיחות", style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
@@ -457,11 +460,11 @@ fun CallsScreen(
         }
     }
 
-    if (busy) AlertDialog(onDismissRequest = { }, title = { Text("מתחבר") },
+    if (visible && busy) AlertDialog(onDismissRequest = { }, title = { Text("מתחבר") },
         text = { Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(24.dp)); Spacer(Modifier.width(12.dp)); Text("מכין את השיחה...")
         } }, confirmButton = { })
-    message?.let { error ->
+    if (visible) message?.let { error ->
         AlertDialog(onDismissRequest = { message = null }, title = { Text("הודעה בשיחה") },
             text = { Text(error) }, confirmButton = { TextButton(onClick = { message = null }) { Text("סגירה") } })
     }
