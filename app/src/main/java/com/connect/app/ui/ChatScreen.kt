@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatMessage
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.GroupMemberSummary
+import com.connect.app.data.GroupPollSummary
 import com.connect.app.data.PeopleRepository
 import com.connect.app.data.PublicProfile
 import kotlinx.coroutines.Dispatchers
@@ -141,6 +142,11 @@ fun ChatScreen(
     var groupBusy by remember { mutableStateOf(false) }
     var groupError by remember { mutableStateOf<String?>(null) }
     var groupSuccess by remember { mutableStateOf<String?>(null) }
+    var groupPolls by remember(conversationId) { mutableStateOf<List<GroupPollSummary>>(emptyList()) }
+    var showCreatePollDialog by remember { mutableStateOf(false) }
+    var pollQuestion by remember { mutableStateOf("") }
+    var pollOptions by remember { mutableStateOf(listOf("", "")) }
+    var pollBusy by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
     var wallpaperKey by remember(conversationId) {
@@ -195,6 +201,7 @@ fun ChatScreen(
         scope.launch {
             try {
                 messages = chatRepository.loadMessages(conversationId)
+                groupPolls = if (isGroup) chatRepository.loadGroupPolls(conversationId) else emptyList()
                 chatRepository.markConversationRead(conversationId)
                 otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
                 errorText = null
@@ -508,6 +515,76 @@ fun ChatScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showWallpaperPicker = false }) { Text("סגירה") } }
+        )
+    }
+
+    if (showCreatePollDialog && isGroup) {
+        AlertDialog(
+            onDismissRequest = { if (!pollBusy) showCreatePollDialog = false },
+            title = { Text("יצירת סקר קבוצתי") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = pollQuestion,
+                        onValueChange = { pollQuestion = it.take(180) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("שאלת הסקר") },
+                        singleLine = false,
+                        maxLines = 3
+                    )
+                    pollOptions.forEachIndexed { index, option ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = option,
+                                onValueChange = { value ->
+                                    pollOptions = pollOptions.toMutableList().also { it[index] = value.take(60) }
+                                },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("אפשרות ${index + 1}") },
+                                singleLine = true
+                            )
+                            if (pollOptions.size > 2) {
+                                TextButton(onClick = {
+                                    pollOptions = pollOptions.filterIndexed { i, _ -> i != index }
+                                }) { Text("הסרה") }
+                            }
+                        }
+                    }
+                    if (pollOptions.size < 8) {
+                        TextButton(onClick = { pollOptions = pollOptions + "" }) { Text("＋ הוספת אפשרות") }
+                    }
+                    Text("אפשר לבחור אפשרות אחת. ניתן לשנות הצבעה כל עוד הסקר פתוח.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (pollBusy) CircularProgressIndicator()
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !pollBusy && pollQuestion.isNotBlank() &&
+                        pollOptions.size in 2..8 && pollOptions.all { it.isNotBlank() },
+                    onClick = {
+                        scope.launch {
+                            pollBusy = true
+                            try {
+                                chatRepository.createGroupPoll(conversationId, pollQuestion, pollOptions)
+                                pollQuestion = ""
+                                pollOptions = listOf("", "")
+                                showCreatePollDialog = false
+                                refreshMessages()
+                            } catch (error: Exception) {
+                                errorText = error.message ?: "יצירת הסקר נכשלה"
+                            } finally { pollBusy = false }
+                        }
+                    }
+                ) { Text("פרסום סקר") }
+            },
+            dismissButton = {
+                TextButton(enabled = !pollBusy, onClick = { showCreatePollDialog = false }) { Text("ביטול") }
+            }
         )
     }
 
