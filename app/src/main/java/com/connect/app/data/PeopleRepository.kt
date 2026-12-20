@@ -35,7 +35,6 @@ class PeopleRepository {
                 eq("id", userId)
             }
             limit(1)
-            }
         }.decodeList<PublicProfile>().firstOrNull()
     }
 
@@ -72,7 +71,6 @@ class PeopleRepository {
                 neq("id", userId)
             }
             limit(25)
-            }
         }.decodeList<PublicProfile>()
         val byUsername = client.postgrest["profiles"].select(columns = profileColumns) {
             filter {
@@ -80,7 +78,6 @@ class PeopleRepository {
                 neq("id", userId)
             }
             limit(25)
-            }
         }.decodeList<PublicProfile>()
         return (byName + byUsername).distinctBy { it.id }.take(30)
     }
@@ -89,13 +86,17 @@ class PeopleRepository {
         val userId = currentUserId() ?: return emptyList()
         val ids = client.postgrest["contact_links"]
             .select(columns = Columns.list("contact_id")) {
+            filter {
                 eq("owner_id", userId)
+            }
                 limit(200)
             }.decodeList<ContactLink>().map { it.contactId }
         if (ids.isEmpty()) return emptyList()
         return ids.mapNotNull { id ->
             client.postgrest["profiles"].select(columns = profileColumns) {
+            filter {
                 eq("id", id)
+            }
                 limit(1)
             }.decodeList<PublicProfile>().firstOrNull()
         }
