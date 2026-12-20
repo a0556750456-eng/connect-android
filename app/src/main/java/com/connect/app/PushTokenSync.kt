@@ -2,6 +2,7 @@ package com.connect.app
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import com.connect.app.data.PushTokenRepository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -16,26 +17,39 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 object PushTokenSync {
+    private const val TAG = "ConnectPush"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun register(context: Context, token: String) {
         if (FirebaseApp.getApps(context).isEmpty()) return
         scope.launch {
             runCatching { PushTokenRepository().registerCurrentDevice(token) }
+                .onFailure { Log.e(TAG, "FCM token could not be saved to the account", it) }
         }
     }
 
     fun sync(context: Context) {
-        val activityContext = context as? Activity ?: context
+        val activityContext = context as? Activity
         scope.launch {
-            runCatching {
-                val token = withContext(Dispatchers.IO) { Pushy.register(activityContext) }
-                PushTokenRepository().registerPushyDevice(token)
+            if (activityContext == null) {
+                Log.w(TAG, "Pushy registration skipped: an Activity context is required for Android notification permission handling")
+            } else {
+                runCatching {
+                    val token = withContext(Dispatchers.IO) { Pushy.register(activityContext) }
+                    PushTokenRepository().registerPushyDevice(token)
+                    Log.i(TAG, "Pushy device token registered with Connect")
+                }.onFailure {
+                    Log.e(TAG, "Pushy registration or account sync failed", it)
+                }
             }
+
             if (FirebaseApp.getApps(context).isNotEmpty()) {
                 runCatching {
                     val token = FirebaseMessaging.getInstance().token.awaitToken()
                     PushTokenRepository().registerCurrentDevice(token)
+                    Log.i(TAG, "FCM device token registered with Connect")
+                }.onFailure {
+                    Log.e(TAG, "FCM registration or account sync failed", it)
                 }
             }
         }
