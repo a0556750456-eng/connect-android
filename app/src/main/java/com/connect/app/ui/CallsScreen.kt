@@ -91,6 +91,15 @@ fun CallsScreen(
         }
     }
 
+    fun friendlyCallError(error: String?, fallback: String): String {
+        val detail = error.orEmpty()
+        return if (detail.contains("Unable to resolve host", ignoreCase = true) ||
+            detail.contains("UnknownHostException", ignoreCase = true) ||
+            detail.contains("No address associated with hostname", ignoreCase = true)
+        ) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב."
+        else fallback
+    }
+
     fun createEngine(call: CallSession) {
         engine = WebRtcCallEngine(context, call.mediaType == "video",
             object : WebRtcCallEngine.Listener {
@@ -98,7 +107,7 @@ fun CallsScreen(
                     scope.launch {
                         runCatching {
                             repository.sendSignal(call, type, buildJsonObject { put("sdp", JsonPrimitive(sdp)) })
-                        }.onFailure { message = it.message ?: "שליחת פרטי השיחה נכשלה" }
+                        }.onFailure { message = friendlyCallError(it.message, "שליחת פרטי השיחה נכשלה. נסה שוב.") }
                     }
                 }
                 override fun onLocalIceCandidate(candidate: IceCandidate) {
@@ -109,7 +118,7 @@ fun CallsScreen(
                                 put("sdpMLineIndex", JsonPrimitive(candidate.sdpMLineIndex))
                                 put("candidate", JsonPrimitive(candidate.sdp))
                             })
-                        }.onFailure { message = it.message ?: "שליחת נתוני החיבור נכשלה" }
+                        }.onFailure { message = friendlyCallError(it.message, "שליחת נתוני החיבור נכשלה. נסה שוב.") }
                     }
                 }
                 override fun onConnectionState(state: PeerConnection.IceConnectionState) {
@@ -124,7 +133,7 @@ fun CallsScreen(
                     }
                 }
                 override fun onRemoteVideoTrack(track: VideoTrack) { remoteReady = true }
-                override fun onError(error: String) { message = error.take(180) }
+                override fun onError(error: String) { message = friendlyCallError(error, "אירעה תקלה בחיבור השיחה. נסה שוב.") }
             })
     }
 
@@ -313,7 +322,7 @@ fun CallsScreen(
                     }
                 }
             }
-        }.onFailure { message = it.message ?: "החיבור לאותות השיחה נותק" }
+        }.onFailure { message = friendlyCallError(it.message, "החיבור לאותות השיחה נותק. נסה שוב.") }
     }
 
     DisposableEffect(engine, localRenderer, active?.mediaType) {
