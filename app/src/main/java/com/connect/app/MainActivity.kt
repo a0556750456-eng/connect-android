@@ -2,6 +2,7 @@ package com.connect.app
 
 import android.os.Bundle
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -49,15 +51,18 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var passwordRecoveryRequested by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (SupabaseProvider.isConfigured) {
-            SupabaseProvider.client.handleDeeplinks(intent)
-        }
+        handleAuthDeepLink(intent)
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MaterialTheme {
-                    ConnectApp()
+                    ConnectApp(
+                        passwordRecoveryRequested = passwordRecoveryRequested,
+                        onRecoveryCompleted = { passwordRecoveryRequested = false }
+                    )
                 }
             }
         }
@@ -66,6 +71,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleAuthDeepLink(intent)
+    }
+
+    private fun handleAuthDeepLink(intent: Intent) {
+        val uri = intent.data
+        val fragmentType = uri?.fragment
+            ?.split("&")
+            ?.firstOrNull { it.substringBefore("=") == "type" }
+            ?.substringAfter("=", "")
+            ?.let(Uri::decode)
+        val linkType = uri?.getQueryParameter("type") ?: fragmentType
+        passwordRecoveryRequested = linkType == "recovery"
         if (SupabaseProvider.isConfigured) {
             SupabaseProvider.client.handleDeeplinks(intent)
         }
@@ -74,11 +91,18 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConnectApp() {
+private fun ConnectApp(
+    passwordRecoveryRequested: Boolean,
+    onRecoveryCompleted: () -> Unit
+) {
     val repository = remember { AuthRepository() }
     val scope = rememberCoroutineScope()
     var signedInEmail by remember { mutableStateOf<String?>(null) }
     var checkingSession by remember { mutableStateOf(true) }
+
+    LaunchedEffect(passwordRecoveryRequested) {
+        if (passwordRecoveryRequested) checkingSession = true
+    }
 
     LaunchedEffect(Unit) {
         if (!SupabaseProvider.isConfigured) {
@@ -125,6 +149,17 @@ private fun ConnectApp() {
         ) {
             when {
                 !SupabaseProvider.isConfigured -> ConfigurationNotice()
+                passwordRecoveryRequested && checkingSession -> Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) { CircularProgressIndicator() }
+                passwordRecoveryRequested -> PasswordRecoveryScreen(
+                    onPasswordUpdated = {
+                        signedInEmail = repository.currentEmail()
+                        onRecoveryCompleted()
+                    }
+                )
                 checkingSession -> Column(
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -171,6 +206,55 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
+    var showForgotPassword by remember { mutableStateOf(false) }
+    var recoveryEmail by remember { mutableStateOf("") }
+    var recoveryBusy by remember { mutableStateOf(false) }
+    var recoveryMessage by remember { mutableStateOf<String?>(null) }
+
+    if (showForgotPassword) {
+        AlertDialog(
+            onDismissRequest = { if (!recoveryBusy) showForgotPassword = false },
+            title = { Text("איפוס סיסמה") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("נשלח קישור לאיפוס סיסמה אם קיימת כתובת חשבון מתאימה.")
+                    OutlinedTextField(
+                        value = recoveryEmail,
+                        onValueChange = { recoveryEmail = it; recoveryMessage = null },
+                        label = { Text("כתובת אימייל") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    recoveryMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !recoveryBusy && recoveryEmail.contains("@"),
+                    onClick = {
+                        scope.launch {
+                            recoveryBusy = true
+                            recoveryMessage = null
+                            try {
+                                repository.sendPasswordResetEmail(recoveryEmail)
+                                recoveryMessage = "אם קיים חשבון עם הכתובת הזאת, נשלח אליו קישור. בדוק גם בתיקיית הספאם."
+                            } catch (error: Exception) {
+                                recoveryMessage = error.message?.take(180) ?: "לא ניתן לשלוח כרגע קישור איפוס."
+                            } finally {
+                                recoveryBusy = false
+                            }
+                        }
+                    }
+                ) { Text(if (recoveryBusy) "שולח..." else "שליחת קישור") }
+            },
+            dismissButton = {
+                TextButton(enabled = !recoveryBusy, onClick = { showForgotPassword = false }) {
+                    Text("סגירה")
+                }
+            }
+        )
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -218,6 +302,16 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth()
         )
+        if (!isRegister) {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    recoveryEmail = email
+                    recoveryMessage = null
+                    showForgotPassword = true
+                }
+            ) { Text("שכחת סיסמה?") }
+        }
         Spacer(Modifier.height(18.dp))
 
         Button(
@@ -301,6 +395,73 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                 color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodyMedium
             )
+        }
+    }
+}
+
+@Composable
+private fun PasswordRecoveryScreen(onPasswordUpdated: () -> Unit) {
+    val repository = remember { AuthRepository() }
+    val scope = rememberCoroutineScope()
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("בחירת סיסמה חדשה", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("הקישור אומת. בחר סיסמה חדשה לחשבון שלך.")
+        OutlinedTextField(
+            value = newPassword,
+            onValueChange = { newPassword = it; message = null },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            label = { Text("סיסמה חדשה") }
+        )
+        OutlinedTextField(
+            value = confirmPassword,
+            onValueChange = { confirmPassword = it; message = null },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            label = { Text("אימות סיסמה חדשה") }
+        )
+        Button(
+            enabled = !busy && newPassword.length >= 8 && newPassword == confirmPassword,
+            onClick = {
+                scope.launch {
+                    busy = true
+                    message = null
+                    try {
+                        repository.updatePasswordAfterRecovery(newPassword)
+                        isError = false
+                        message = "הסיסמה עודכנה בהצלחה."
+                        onPasswordUpdated()
+                    } catch (error: Exception) {
+                        isError = true
+                        message = error.message?.take(180) ?: "עדכון הסיסמה נכשל. בקש קישור חדש ונסה שוב."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (busy) CircularProgressIndicator() else Text("שמירת סיסמה חדשה")
+        }
+        if (newPassword.isNotEmpty() && newPassword.length < 8) {
+            Text("הסיסמה צריכה להכיל לפחות 8 תווים.", color = MaterialTheme.colorScheme.error)
+        } else if (confirmPassword.isNotEmpty() && newPassword != confirmPassword) {
+            Text("הסיסמאות אינן תואמות.", color = MaterialTheme.colorScheme.error)
+        }
+        message?.let {
+            Text(it, color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         }
     }
 }
