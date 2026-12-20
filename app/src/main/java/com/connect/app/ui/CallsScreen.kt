@@ -22,6 +22,9 @@ import com.connect.app.data.CallSession
 import com.connect.app.data.PublicProfile
 import com.connect.app.data.WebRtcCallEngine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
@@ -198,7 +201,7 @@ fun CallsScreen(
         onDispose {
             val call = latestCall
             if (call != null) {
-                scope.launch {
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     runCatching { repository.sendSignal(call, "hangup") }
                     runCatching { repository.setCallStatus(call.id, "ended") }
                 }
