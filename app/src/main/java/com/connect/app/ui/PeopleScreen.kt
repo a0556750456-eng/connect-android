@@ -17,6 +17,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +34,8 @@ import com.connect.app.data.PeopleRepository
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.PublicProfile
 import com.connect.app.data.ConversationSummary
+import com.connect.app.update.AppUpdate
+import com.connect.app.update.UpdateManager
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,13 +58,54 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var activeChatPerson by remember { mutableStateOf<PublicProfile?>(null) }
     var openingChat by remember { mutableStateOf(false) }
     var showConversations by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var installingUpdate by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
+    var updateMessage by remember { mutableStateOf<String?>(null) }
+    val activity = LocalContext.current as? ComponentActivity
 
     fun refresh() {
         scope.launch {
             busy = true
             try {
                 profile = repository.myProfile()
-                profile?.let {
+                availableUpdate?.let { update ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("גרסה חדשה זמינה: ${update.version}", fontWeight = FontWeight.Bold)
+                        if (update.notes.isNotBlank()) Text(update.notes.take(1200))
+                        Button(
+                            enabled = !installingUpdate && !checkingUpdate && activity != null,
+                            onClick = {
+                                scope.launch {
+                                    installingUpdate = true
+                                    updateMessage = null
+                                    try {
+                                        UpdateManager.downloadAndInstall(
+                                            activity ?: throw IllegalStateException("לא ניתן לפתוח את מתקין העדכונים"),
+                                            update.apkUrl
+                                        )
+                                    } catch (error: Exception) {
+                                        updateMessage = error.message ?: "התקנת העדכון נכשלה"
+                                    } finally {
+                                        installingUpdate = false
+                                    }
+                                }
+                            }
+                        ) {
+                            if (installingUpdate) CircularProgressIndicator()
+                            else Text("הורדה והתקנה")
+                        }
+                    }
+                }
+            }
+            updateMessage?.let { Text(it, color = if (it.contains("מעודכנת")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
+
+            profile?.let {
                     displayName = it.displayName
                     username = it.username.orEmpty()
                     bio = it.bio
@@ -115,6 +160,22 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("האנשים שלי", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                TextButton(onClick = {
+                    scope.launch {
+                        checkingUpdate = true
+                        updateMessage = null
+                        try {
+                            availableUpdate = UpdateManager.checkForUpdate(activity ?: throw IllegalStateException("לא ניתן לפתוח את מסך העדכונים"))
+                            updateMessage = if (availableUpdate == null) "האפליקציה מעודכנת לגרסה האחרונה" else null
+                        } catch (error: Exception) {
+                            updateMessage = error.message ?: "בדיקת העדכונים נכשלה"
+                        } finally {
+                            checkingUpdate = false
+                        }
+                    }
+                }, enabled = !checkingUpdate && !installingUpdate) {
+                    Text(if (checkingUpdate) "בודק..." else "עדכונים")
+                }
                 TextButton(onClick = { showConversations = true }) { Text("שיחות") }
                 TextButton(onClick = onSignOut) { Text("התנתקות") }
             }
