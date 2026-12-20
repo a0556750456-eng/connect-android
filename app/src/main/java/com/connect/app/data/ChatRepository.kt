@@ -5,6 +5,8 @@ import io.github.jan.supabase.realtime.PostgresAction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerialName
 import java.time.Instant
+import java.util.UUID
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -19,6 +21,7 @@ data class ChatMessage(
     @SerialName("sender_id") val senderId: String,
     val body: String,
     @SerialName("message_type") val messageType: String = "text",
+    @SerialName("media_path") val mediaPath: String? = null,
     @SerialName("created_at") val createdAt: String
 )
 
@@ -27,7 +30,8 @@ private data class NewChatMessage(
     @SerialName("conversation_id") val conversationId: String,
     @SerialName("sender_id") val senderId: String,
     val body: String,
-    @SerialName("message_type") val messageType: String = "text"
+    @SerialName("message_type") val messageType: String = "text",
+    @SerialName("media_path") val mediaPath: String? = null
 )
 
 @Serializable
@@ -155,7 +159,7 @@ class ChatRepository {
 
     suspend fun loadMessages(conversationId: String): List<ChatMessage> {
         val newestFirst = client.postgrest["messages"].select(
-            columns = Columns.list("id, conversation_id, sender_id, body, message_type, created_at")
+            columns = Columns.list("id, conversation_id, sender_id, body, message_type, media_path, created_at")
         ) {
             eq("conversation_id", conversationId)
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
@@ -183,6 +187,25 @@ class ChatRepository {
             eq("user_id", currentUserId())
         }
     }
+
+    suspend fun uploadAttachment(conversationId: String, fileName: String, contentType: String, bytes: ByteArray) {
+        require(bytes.isNotEmpty()) { "הקובץ ריק" }
+        require(bytes.size <= 20 * 1024 * 1024) { "הקובץ גדול מהמותר (20MB)" }
+        val userId = currentUserId()
+        val safeName = fileName.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "attachment" }
+        val path = "$conversationId/$userId/${UUID.randomUUID()}_$safeName"
+        val bucket = client.storage["chat-media"]
+        bucket.upload(path, bytes) { this.contentType = io.ktor.http.ContentType.parse(contentType) }
+        try {
+            client.postgrest["messages"].insert(NewChatMessage(conversationId, userId, fileName.take(160), if (contentType.startsWith("image/")) "image" else "file", path))
+        } catch (error: Exception) {
+            runCatching { bucket.delete(path) }
+            throw error
+        }
+    }
+
+    suspend fun createAttachmentUrl(path: String): String =
+        client.storage["chat-media"].createSignedUrl(path, 15.minutes)
 
     suspend fun sendTextMessage(conversationId: String, text: String) {
         val body = text.trim()
