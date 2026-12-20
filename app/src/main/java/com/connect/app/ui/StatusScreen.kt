@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -63,6 +66,13 @@ fun StatusScreen(
     var selectedStatus by remember { mutableStateOf<StatusItem?>(null) }
     var forwardingStatus by remember { mutableStateOf<StatusUpdate?>(null) }
     var showComposer by remember { mutableStateOf(false) }
+    var audienceMode by remember { mutableStateOf("contacts") }
+    var selectedAudienceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    fun resetAudience() {
+        audienceMode = "contacts"
+        selectedAudienceIds = emptySet()
+    }
 
     fun refresh() {
         scope.launch {
@@ -88,8 +98,11 @@ fun StatusScreen(
                     readStatusBytes(it, 50 * 1024 * 1024)
                 } ?: error("לא ניתן לקרוא את הקובץ")
                 val name = uri.lastPathSegment ?: if (mime.startsWith("video/")) "video.mp4" else "image.jpg"
-                repository.createMediaStatus(name, mime, bytes, caption)
+                repository.createMediaStatus(
+                    name, mime, bytes, caption, audienceMode, selectedAudienceIds.toList()
+                )
                 caption = ""
+                resetAudience()
                 refresh()
             } catch (error: Exception) {
                 errorText = error.message ?: "לא הצלחנו לפרסם את המדיה"
@@ -216,7 +229,10 @@ fun StatusScreen(
             onDismissRequest = { if (!busy) showComposer = false },
             title = { Text("פרסום סטטוס") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = caption,
                         onValueChange = { caption = it.take(700) },
@@ -226,6 +242,52 @@ fun StatusScreen(
                         minLines = 2,
                         maxLines = 4
                     )
+                    Text("מי יוכל לצפות בסטטוס?", fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = audienceMode == "contacts", onClick = {
+                            audienceMode = "contacts"
+                            selectedAudienceIds = emptySet()
+                        })
+                        Text("כל אנשי הקשר")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = audienceMode == "contacts_except", onClick = {
+                            audienceMode = "contacts_except"
+                            selectedAudienceIds = emptySet()
+                        })
+                        Text("כל אנשי הקשר למעט נבחרים")
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = audienceMode == "selected", onClick = {
+                            audienceMode = "selected"
+                            selectedAudienceIds = emptySet()
+                        })
+                        Text("רק אנשי קשר נבחרים")
+                    }
+                    if (audienceMode != "contacts") {
+                        if (contacts.isEmpty()) {
+                            Text("אין אנשי קשר זמינים לבחירה.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            contacts.forEach { person ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = person.id in selectedAudienceIds,
+                                        onCheckedChange = { checked ->
+                                            selectedAudienceIds = if (checked) {
+                                                selectedAudienceIds + person.id
+                                            } else {
+                                                selectedAudienceIds - person.id
+                                            }
+                                        }
+                                    )
+                                    Text(person.displayName.ifBlank { "משתמש Connect" })
+                                }
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = { showComposer = false; imagePicker.launch("image/*") },
@@ -242,14 +304,16 @@ fun StatusScreen(
             },
             confirmButton = {
                 TextButton(
-                    enabled = !busy && caption.isNotBlank(),
+                    enabled = !busy && caption.isNotBlank() &&
+                        (audienceMode != "selected" || selectedAudienceIds.isNotEmpty()),
                     onClick = {
                         scope.launch {
                             busy = true
                             errorText = null
                             try {
-                                repository.createTextStatus(caption)
+                                repository.createTextStatus(caption, audienceMode, selectedAudienceIds.toList())
                                 caption = ""
+                                resetAudience()
                                 showComposer = false
                                 refresh()
                             } catch (error: Exception) {
