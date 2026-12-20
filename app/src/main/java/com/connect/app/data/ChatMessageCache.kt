@@ -90,11 +90,38 @@ class ChatMessageCache(context: Context) {
         return File(directory, "$digest.json")
     }
 
+    suspend fun cleanupExpiredMessages() = withContext(Dispatchers.IO) {
+        cleanupExpired()
+    }
+
     private fun cleanupExpired() {
         if (!directory.exists()) return
-        val expiry = System.currentTimeMillis() - RETENTION_MILLIS
+        val cutoff = Instant.now().minusSeconds(48 * 60 * 60)
+        val fileExpiry = System.currentTimeMillis() - RETENTION_MILLIS
         directory.listFiles()?.forEach { file ->
-            if (file.lastModified() < expiry || file.length() == 0L) file.delete()
+            if (file.lastModified() < fileExpiry || file.length() == 0L) {
+                file.delete()
+            } else {
+                runCatching {
+                    val envelope = json.decodeFromString<Envelope>(AtomicFile(file).readFully().decodeToString())
+                    val fresh = envelope.messages.filter { message ->
+                        runCatching { Instant.parse(message.createdAt).isAfter(cutoff) }.getOrDefault(false)
+                    }.takeLast(MAX_MESSAGES)
+                    if (fresh.isEmpty()) {
+                        file.delete()
+                    } else if (fresh.size != envelope.messages.size) {
+                        val atomic = AtomicFile(file)
+                        val output = atomic.startWrite()
+                        try {
+                            output.write(json.encodeToString(Envelope(System.currentTimeMillis(), fresh)).encodeToByteArray())
+                            atomic.finishWrite(output)
+                        } catch (error: Exception) {
+                            atomic.failWrite(output)
+                            throw error
+                        }
+                    }
+                }.onFailure { file.delete() }
+            }
         }
     }
 
