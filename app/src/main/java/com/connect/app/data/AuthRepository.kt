@@ -1,6 +1,7 @@
 package com.connect.app.data
 
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.functions.functions
 import kotlinx.serialization.json.buildJsonObject
@@ -24,6 +25,10 @@ class AuthRepository {
             this.email = email.trim()
             this.password = password
         }
+    }
+
+    suspend fun signInWithGoogle() {
+        auth.signInWith(Google)
     }
 
     suspend fun changePassword(currentPassword: String, newPassword: String) {
