@@ -18,6 +18,11 @@ class PushMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         val data = message.data
         val type = data["type"] ?: return
+        if (type == "call_ended") {
+            val callId = data["call_id"] ?: return
+            NotificationManagerCompat.from(this).cancel(callId.hashCode())
+            return
+        }
         if (type != "message" && type != "call") return
 
         val isCall = type == "call"
