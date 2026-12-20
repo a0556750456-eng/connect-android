@@ -21,19 +21,19 @@ fun SettingsHomeScreen(onSelect: (String) -> Unit) {
         Text("הגדרות", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("כל נושא נמצא במסך נפרד כדי שיהיה קל למצוא ולנהל אותו.")
         val items = listOf(
-            "פרופיל" to "שם, תמונה, אודות ומספר טלפון",
-            "חשבון" to "סיסמה, אבטחה ומחיקת חשבון",
-            "פרטיות" to "נראות, חסימות והרשאות",
-            "שיחות" to "רקע, גיבוי וניהול שיחות",
-            "התראות" to "הודעות, צלילים ושיחות",
-            "אחסון ונתונים" to "שימוש בנתונים וניהול קבצים",
-            "מראה ושפה" to "עברית, אנגלית ומראה האפליקציה",
-            "מכשירים מקושרים" to "ניהול מכשירים מחוברים",
-            "עזרה ותמיכה" to "מרכז עזרה, דיווח ומידע על האפליקציה"
+            "profile" to "פרופיל|שם, תמונה, אודות ומספר טלפון",
+            "account" to "חשבון|סיסמה, אבטחה ומחיקת חשבון",
+            "privacy" to "פרטיות|נראות, חסימות והרשאות",
+            "calls" to "שיחות|רקע, גיבוי וניהול שיחות",
+            "notifications" to "התראות|הודעות, צלילים ושיחות",
+            "storage" to "אחסון ונתונים|שימוש בנתונים וניהול קבצים",
+            "appearance" to "מראה ושפה|עברית, אנגלית ומראה האפליקציה",
+            "devices" to "מכשירים מקושרים|ניהול מכשירים מחוברים",
+            "help" to "עזרה ותמיכה|מרכז עזרה, דיווח ומידע על האפליקציה"
         )
-        items.forEach { (title, description) ->
+        items.forEach { (key, value) ->\n            val parts = value.split("|", limit = 2)\n            val title = parts[0]\n            val description = parts.getOrElse(1) { "" }
             Surface(
-                modifier = Modifier.fillMaxWidth().clickable { onSelect(title) },
+                modifier = Modifier.fillMaxWidth().clickable { onSelect(key) },
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceVariant
             ) {
