@@ -1,6 +1,8 @@
 package com.connect.app.ui
 
 import android.content.ClipData
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -49,7 +51,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatMessage
 import com.connect.app.data.ChatRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
@@ -115,11 +119,23 @@ fun ChatScreen(
                         uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
                     )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                         ?: "קובץ מצורף"
-                    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                    val bytes = context.contentResolver.openInputStream(uri)?.use {
-                        readLimitedBytes(it, 20 * 1024 * 1024)
-                    } ?: error("לא ניתן לקרוא את הקובץ")
-                    chatRepository.uploadAttachment(conversationId, name, mime, bytes)
+                    val originalMime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    val (uploadName, mime, bytes) = withContext(Dispatchers.IO) {
+                        if (originalMime.startsWith("image/")) {
+                            val compressed = compressImageForUpload(context, uri)
+                            Triple(
+                                name.substringBeforeLast('.', name).take(150) + ".jpg",
+                                "image/jpeg",
+                                compressed
+                            )
+                        } else {
+                            val raw = context.contentResolver.openInputStream(uri)?.use {
+                                readLimitedBytes(it, 20 * 1024 * 1024)
+                            } ?: error("לא ניתן לקרוא את הקובץ")
+                            Triple(name, originalMime, raw)
+                        }
+                    }
+                    chatRepository.uploadAttachment(conversationId, uploadName, mime, bytes)
                     messages = chatRepository.loadMessages(conversationId)
                     errorText = null
                 } catch (error: Exception) {
@@ -345,6 +361,53 @@ fun ChatScreen(
     }
 }
 
+
+
+private fun compressImageForUpload(context: Context, uri: Uri): ByteArray {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        ?: error("לא ניתן לקרוא את התמונה")
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "קובץ התמונה אינו תקין" }
+
+    val maxDimension = 1920
+    var sampleSize = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > maxDimension * 2) {
+        sampleSize *= 2
+    }
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.RGB_565
+    }
+    var bitmap = resolver.openInputStream(uri)?.use {
+        BitmapFactory.decodeStream(it, null, options)
+    } ?: error("לא ניתן לפענח את התמונה")
+
+    try {
+        val largest = maxOf(bitmap.width, bitmap.height)
+        if (largest > maxDimension) {
+            val scale = maxDimension.toFloat() / largest.toFloat()
+            val resized = Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+            if (resized !== bitmap) {
+                bitmap.recycle()
+                bitmap = resized
+            }
+        }
+        return ByteArrayOutputStream().use { output ->
+            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)) {
+                "לא ניתן לדחוס את התמונה"
+            }
+            output.toByteArray()
+        }
+    } finally {
+        bitmap.recycle()
+    }
+}
 
 private fun readLimitedBytes(input: InputStream, maxBytes: Int): ByteArray {
     val output = ByteArrayOutputStream(minOf(maxBytes, 8192))
