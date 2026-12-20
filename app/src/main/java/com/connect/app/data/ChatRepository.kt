@@ -256,7 +256,11 @@ eq("conversation_id", conversation.id)
             }
         try {
             channel.subscribe()
-            changes.collect { onChange() }
+            changes.collect { change ->
+                val changedConversationId =
+                    change.record["conversation_id"]?.toString()?.trim('"')
+                if (changedConversationId == conversationId) onChange()
+            }
         } finally {
             channel.unsubscribe()
         }
