@@ -137,33 +137,41 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("האנשים שלי", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                TextButton(onClick = {
-                    scope.launch {
-                        checkingUpdate = true
-                        updateMessage = null
-                        try {
-                            availableUpdate = UpdateManager.checkForUpdate(activity ?: throw IllegalStateException("לא ניתן לפתוח את מסך העדכונים"))
-                            updateMessage = if (availableUpdate == null) "האפליקציה מעודכנת לגרסה האחרונה" else null
-                        } catch (error: Exception) {
-                            updateMessage = error.message ?: "בדיקת העדכונים נכשלה"
-                        } finally {
-                            checkingUpdate = false
-                        }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("האנשים שלי", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { showAccountSettings = !showAccountSettings; accountMessage = null }) {
+                        Text(if (showAccountSettings) "סגירה" else "חשבון")
                     }
-                }, enabled = !checkingUpdate && !installingUpdate) {
-                    Text(if (checkingUpdate) "בודק..." else "עדכונים")
                 }
-                TextButton(onClick = { showAccountSettings = !showAccountSettings; accountMessage = null }) {
-                    Text(if (showAccountSettings) "סגירת הגדרות" else "חשבון")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            checkingUpdate = true
+                            updateMessage = null
+                            try {
+                                availableUpdate = UpdateManager.checkForUpdate(activity ?: throw IllegalStateException("לא ניתן לפתוח את מסך העדכונים"))
+                                updateMessage = if (availableUpdate == null) "האפליקציה מעודכנת לגרסה האחרונה" else null
+                            } catch (error: Exception) {
+                                updateMessage = error.message ?: "בדיקת העדכונים נכשלה"
+                            } finally {
+                                checkingUpdate = false
+                            }
+                        }
+                    }, enabled = !checkingUpdate && !installingUpdate) {
+                        Text(if (checkingUpdate) "בודק..." else "עדכונים")
+                    }
+                    TextButton(onClick = { showConversations = true }) { Text("שיחות") }
+                    TextButton(onClick = onSignOut) { Text("התנתקות") }
                 }
-                TextButton(onClick = { showConversations = true }) { Text("שיחות") }
-                TextButton(onClick = onSignOut) { Text("התנתקות") }
             }
 
             availableUpdate?.let { update ->
