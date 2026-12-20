@@ -289,6 +289,7 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                     try {
                         val conversationId = chatRepository.openOrCreateDirectConversation(person.id)
                         activeChatPerson = person
+                        activeConversationKind = "direct"
                         selectedContact = null
                         activeConversationId = conversationId
                     } catch (error: Exception) {
