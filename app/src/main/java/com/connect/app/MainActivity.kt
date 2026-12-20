@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
+import com.connect.app.ui.theme.ConnectTheme
 import com.connect.app.data.AuthRepository
 import com.connect.app.data.SupabaseProvider
 import io.github.jan.supabase.auth.auth
@@ -74,7 +75,7 @@ class MainActivity : ComponentActivity() {
         pendingPushIntent = intent.takeIf { it.getStringExtra("push_type") != null }
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MaterialTheme {
+                ConnectTheme {
                     ConnectApp(
                         passwordRecoveryRequested = passwordRecoveryRequested,
                         onRecoveryCompleted = { passwordRecoveryRequested = false }
