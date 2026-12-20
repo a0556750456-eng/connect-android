@@ -10,10 +10,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
@@ -46,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.ConversationSummary
+import com.connect.app.data.PublicProfile
 import kotlinx.coroutines.launch
 
 @Composable
@@ -53,7 +60,9 @@ fun ConversationsScreen(
     chatRepository: ChatRepository,
     onOpenConversation: (ConversationSummary) -> Unit,
     onBack: () -> Unit,
-    onNewChat: () -> Unit = {}
+    onNewChat: () -> Unit = {},
+    contacts: List<PublicProfile> = emptyList(),
+    onGroupCreated: (String, String) -> Unit = { _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -76,6 +85,12 @@ fun ConversationsScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var searchText by remember { mutableStateOf("") }
     var unreadOnly by remember { mutableStateOf(false) }
+    var showCreateGroup by remember { mutableStateOf(false) }
+    var groupTitle by remember { mutableStateOf("") }
+    var groupDescription by remember { mutableStateOf("") }
+    var selectedGroupMembers by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var creatingGroup by remember { mutableStateOf(false) }
+    var groupError by remember { mutableStateOf<String?>(null) }
     val visibleConversations = conversations.filter { conversation ->
         (!unreadOnly || conversation.unreadCount > 0) &&
             (searchText.isBlank() || conversation.displayName.contains(searchText, ignoreCase = true) ||
@@ -114,6 +129,9 @@ fun ConversationsScreen(
                 FilledTonalButton(onClick = onNewChat, shape = MaterialTheme.shapes.medium) {
                     Icon(Icons.Filled.AddComment, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text("שיחה חדשה", modifier = Modifier.padding(start = 6.dp))
+                }
+                IconButton(onClick = { showCreateGroup = true; groupError = null }) {
+                    Icon(Icons.Filled.Forum, contentDescription = "קבוצה חדשה")
                 }
                 IconButton(onClick = { refresh() }) {
                     Icon(Icons.Filled.Refresh, contentDescription = "רענון שיחות")
@@ -250,5 +268,96 @@ fun ConversationsScreen(
 
             errorText?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
+    }
+
+    if (showCreateGroup) {
+        AlertDialog(
+            onDismissRequest = { if (!creatingGroup) showCreateGroup = false },
+            title = { Text("יצירת קבוצה") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = groupTitle,
+                        onValueChange = { groupTitle = it.take(60) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("שם הקבוצה") }
+                    )
+                    OutlinedTextField(
+                        value = groupDescription,
+                        onValueChange = { groupDescription = it.take(250) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("תיאור (לא חובה)") }
+                    )
+                    Text("בחירת משתתפים", fontWeight = FontWeight.SemiBold)
+                    if (contacts.isEmpty()) {
+                        Text("אין עדיין אנשי קשר שאפשר להוסיף לקבוצה.")
+                    } else {
+                        contacts.forEach { person ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = person.id in selectedGroupMembers,
+                                    onCheckedChange = { checked ->
+                                        selectedGroupMembers = if (checked) {
+                                            selectedGroupMembers + person.id
+                                        } else {
+                                            selectedGroupMembers - person.id
+                                        }
+                                    }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(person.displayName.ifBlank { "משתמש Connect" })
+                                    Text(
+                                        person.username?.let { "@$it" } ?: "איש קשר",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text("אפשר לבחור עד 49 אנשי קשר. רק אנשי קשר שמורים ניתנים לצירוף.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    groupError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !creatingGroup && groupTitle.isNotBlank() && selectedGroupMembers.isNotEmpty(),
+                    onClick = {
+                        scope.launch {
+                            creatingGroup = true
+                            groupError = null
+                            try {
+                                val id = chatRepository.createGroupConversation(
+                                    groupTitle,
+                                    groupDescription,
+                                    selectedGroupMembers.toList()
+                                )
+                                val title = groupTitle.trim()
+                                showCreateGroup = false
+                                groupTitle = ""
+                                groupDescription = ""
+                                selectedGroupMembers = emptySet()
+                                refresh()
+                                onGroupCreated(id, title)
+                            } catch (error: Exception) {
+                                groupError = error.message ?: "לא הצלחנו ליצור את הקבוצה"
+                            } finally {
+                                creatingGroup = false
+                            }
+                        }
+                    }
+                ) { Text(if (creatingGroup) "יוצר קבוצה..." else "יצירת קבוצה") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateGroup = false }) { Text("ביטול") }
+            }
+        )
     }
 }
