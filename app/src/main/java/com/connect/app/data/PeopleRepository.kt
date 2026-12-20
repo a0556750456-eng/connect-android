@@ -31,8 +31,10 @@ class PeopleRepository {
     suspend fun myProfile(): PublicProfile? {
         val userId = currentUserId() ?: return null
         return client.postgrest["profiles"].select(columns = profileColumns) {
-            eq("id", userId)
+            filter {
+                eq("id", userId)
             limit(1)
+            }
         }.decodeList<PublicProfile>().firstOrNull()
     }
 
@@ -53,7 +55,9 @@ class PeopleRepository {
             set("username", cleanUsername)
             set("bio", cleanBio)
         }) {
-            eq("id", userId)
+            filter {
+                eq("id", userId)
+            }
         }
     }
 
@@ -62,14 +66,18 @@ class PeopleRepository {
         if (query.length < 2) return emptyList()
         val userId = currentUserId() ?: return emptyList()
         val byName = client.postgrest["profiles"].select(columns = profileColumns) {
-            ilike("display_name", "%$query%")
-            neq("id", userId)
+            filter {
+                ilike("display_name", "%$query%")
+                neq("id", userId)
             limit(25)
+            }
         }.decodeList<PublicProfile>()
         val byUsername = client.postgrest["profiles"].select(columns = profileColumns) {
-            ilike("username", "%$query%")
-            neq("id", userId)
+            filter {
+                ilike("username", "%$query%")
+                neq("id", userId)
             limit(25)
+            }
         }.decodeList<PublicProfile>()
         return (byName + byUsername).distinctBy { it.id }.take(30)
     }
@@ -98,8 +106,10 @@ class PeopleRepository {
     suspend fun removeContact(contactId: String) {
         val userId = currentUserId() ?: error("צריך להתחבר מחדש לחשבון")
         client.postgrest["contact_links"].delete {
-            eq("owner_id", userId)
-            eq("contact_id", contactId)
+            filter {
+                eq("owner_id", userId)
+                eq("contact_id", contactId)
+            }
         }
     }
 }
