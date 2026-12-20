@@ -567,6 +567,22 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                 modifier = Modifier.padding(innerPadding),
                 onBack = { settingsCategory = null }
             )
+        } else if (showCalls) {
+            CallsScreen(
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                contacts = contacts,
+                initialTarget = callTarget,
+                initialCallId = pendingIncomingCallId,
+                visible = true,
+                onBack = {
+                    callTarget = null
+                    pendingIncomingCallId = null
+                    showCalls = false
+                    showConversations = false
+                    showProfile = false
+                    showUpdates = false
+                }
+            )
         } else if (showConversations) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             ConversationsScreen(
@@ -1053,18 +1069,6 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
         }
     }
         }
-        CallsScreen(
-            modifier = Modifier.fillMaxSize(),
-            contacts = contacts,
-            initialTarget = callTarget,
-            initialCallId = pendingIncomingCallId,
-            visible = showCalls,
-            onBack = {
-                callTarget = null
-                showCalls = false
-                showConversations = false
-            }
-        )
     }
 }
 
