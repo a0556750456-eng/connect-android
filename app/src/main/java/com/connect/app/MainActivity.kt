@@ -237,7 +237,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                 if (repository.hasSession()) {
                                     onAuthenticated()
                                 } else {
-                                    message = "החשבון נוצר. בדוק את תיבת האימייל ואשר את כתובתך, ואז התחבר."
+                                    message = "החשבון נוצר, אבל לא נפתחה התחברות אוטומטית. אפשר לנסות להתחבר עם כתובת האימייל והסיסמה."
                                     isError = false
                                 }
                             } else {
