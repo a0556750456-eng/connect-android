@@ -242,17 +242,5 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
 
 @Composable
 private fun SignedInHome(email: String, onSignOut: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text("התחברת בהצלחה", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text(email)
-        Spacer(Modifier.height(24.dp))
-        Text("בסיס החשבון מוכן. מסך השיחות יתווסף בשלב הבא.")
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onSignOut) { Text("התנתקות") }
-    }
+    com.connect.app.ui.PeopleScreen(onSignOut = onSignOut)
 }
