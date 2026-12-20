@@ -22,7 +22,7 @@ object CallIceServers {
 
         val urls = BuildConfig.TURN_SERVER_URLS
             .split(';')
-            .map(String::trim)
+            .map { it.trim() }
             .filter { it.startsWith("turn:", ignoreCase = true) || it.startsWith("turns:", ignoreCase = true) }
             .distinct()
         val username = BuildConfig.TURN_SERVER_USERNAME
