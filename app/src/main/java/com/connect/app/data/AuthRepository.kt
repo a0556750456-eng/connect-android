@@ -28,7 +28,7 @@ class AuthRepository {
         auth.logout()
     }
 
-    fun currentEmail(): String? = auth.currentUserOrNull()?.email
+    fun currentEmail(): String? = auth.currentSessionOrNull()?.user?.email
 
     fun hasSession(): Boolean = auth.currentSessionOrNull() != null
 }
