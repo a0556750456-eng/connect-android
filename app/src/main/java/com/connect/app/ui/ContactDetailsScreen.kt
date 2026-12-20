@@ -12,6 +12,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,7 +67,7 @@ fun ContactDetailsScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("חזרה לאנשי קשר") }
+            TextButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, contentDescription = null); Text("אנשי קשר", modifier = Modifier.padding(start = 4.dp)) }
             Spacer(Modifier.weight(1f))
             Text("פרטי איש קשר", style = MaterialTheme.typography.titleMedium)
         }
@@ -84,13 +91,16 @@ fun ContactDetailsScreen(
             Text(person.bio, style = MaterialTheme.typography.bodyLarge)
         }
         Button(onClick = onMessage, modifier = Modifier.fillMaxWidth()) {
-            Text("שליחת הודעה")
+            Icon(Icons.Filled.ChatBubble, contentDescription = null)
+            Text("שליחת הודעה", modifier = Modifier.padding(start = 8.dp))
         }
-        Button(onClick = onAudioCall, modifier = Modifier.fillMaxWidth()) {
-            Text("שיחה קולית")
+        OutlinedButton(onClick = onAudioCall, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Call, contentDescription = null)
+            Text("שיחה קולית", modifier = Modifier.padding(start = 8.dp))
         }
-        Button(onClick = onVideoCall, modifier = Modifier.fillMaxWidth()) {
-            Text("שיחת וידאו")
+        OutlinedButton(onClick = onVideoCall, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Videocam, contentDescription = null)
+            Text("שיחת וידאו", modifier = Modifier.padding(start = 8.dp))
         }
         TextButton(onClick = { showRemoveDialog = true }, modifier = Modifier.fillMaxWidth()) {
             Text("הסרת איש קשר", color = MaterialTheme.colorScheme.error)
