@@ -18,6 +18,13 @@ import kotlin.coroutines.resumeWithException
 object PushTokenSync {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    fun register(context: Context, token: String) {
+        if (FirebaseApp.getApps(context).isEmpty()) return
+        scope.launch {
+            runCatching { PushTokenRepository().registerCurrentDevice(token) }
+        }
+    }
+
     fun sync(context: Context) {
         val activityContext = context as? Activity ?: context
         scope.launch {
