@@ -32,9 +32,7 @@ class PeopleRepository {
         val userId = currentUserId() ?: return null
         return client.postgrest["profiles"].select(columns = profileColumns) {
             filter {
-                filter {
-                    eq("id", userId)
-                }
+eq("id", userId)
             }
             limit(1)
         }.decodeList<PublicProfile>().firstOrNull()
@@ -58,9 +56,7 @@ class PeopleRepository {
             set("bio", cleanBio)
         }) {
             filter {
-                filter {
-                    eq("id", userId)
-                }
+eq("id", userId)
             }
         }
     }
@@ -71,19 +67,15 @@ class PeopleRepository {
         val userId = currentUserId() ?: return emptyList()
         val byName = client.postgrest["profiles"].select(columns = profileColumns) {
             filter {
-                filter {
-                    ilike("display_name", "%$query%")
+ilike("display_name", "%$query%")
                     neq("id", userId)
-                }
             }
             limit(25)
         }.decodeList<PublicProfile>()
         val byUsername = client.postgrest["profiles"].select(columns = profileColumns) {
             filter {
-                filter {
-                    ilike("username", "%$query%")
+ilike("username", "%$query%")
                     neq("id", userId)
-                }
             }
             limit(25)
         }.decodeList<PublicProfile>()
@@ -95,9 +87,7 @@ class PeopleRepository {
         val ids = client.postgrest["contact_links"]
             .select(columns = Columns.list("contact_id")) {
             filter {
-                filter {
-                    eq("owner_id", userId)
-                }
+eq("owner_id", userId)
             }
                 limit(200)
             }.decodeList<ContactLink>().map { it.contactId }
@@ -105,9 +95,7 @@ class PeopleRepository {
         return ids.mapNotNull { id ->
             client.postgrest["profiles"].select(columns = profileColumns) {
             filter {
-                filter {
-                    eq("id", id)
-                }
+eq("id", id)
             }
                 limit(1)
             }.decodeList<PublicProfile>().firstOrNull()
@@ -123,10 +111,8 @@ class PeopleRepository {
         val userId = currentUserId() ?: error("צריך להתחבר מחדש לחשבון")
         client.postgrest["contact_links"].delete {
             filter {
-                filter {
-                    eq("owner_id", userId)
+eq("owner_id", userId)
                     eq("contact_id", contactId)
-                }
             }
         }
     }
