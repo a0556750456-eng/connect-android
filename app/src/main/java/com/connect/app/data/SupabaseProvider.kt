@@ -20,6 +20,9 @@ object SupabaseProvider {
             supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
         ) {
             install(Auth) {
+                // Android OAuth callback: com.connect.app://login-callback
+                host = "login-callback"
+                scheme = "com.connect.app"
                 // Keep the user's Supabase session across app restarts and in-place APK updates.
                 autoLoadFromStorage = true
                 autoSaveToStorage = true
