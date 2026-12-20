@@ -56,6 +56,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.handleDeeplinks
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.launch
+import me.pushy.sdk.Pushy
 
 class MainActivity : ComponentActivity() {
     private var passwordRecoveryRequested by mutableStateOf(false)
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { Pushy.listen(this) }
         handleAuthDeepLink(intent)
         pendingPushIntent = intent.takeIf { it.getStringExtra("push_type") != null }
         setContent {
@@ -85,6 +87,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        runCatching { Pushy.listen(this) }
         handleAuthDeepLink(intent)
         pendingPushIntent = intent.takeIf { it.getStringExtra("push_type") != null }
     }
