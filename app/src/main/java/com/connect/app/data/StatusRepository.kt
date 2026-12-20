@@ -41,7 +41,9 @@ private data class NewStatusUpdate(
     @SerialName("media_path") val mediaPath: String? = null,
     @SerialName("expires_at") val expiresAt: String,
     @SerialName("recipient_id") val recipientId: String? = null,
-    @SerialName("forwarded_from_id") val forwardedFromId: String? = null
+    @SerialName("forwarded_from_id") val forwardedFromId: String? = null,
+    @SerialName("audience_mode") val audienceMode: String = "contacts",
+    @SerialName("audience_user_ids") val audienceUserIds: List<String> = emptyList()
 )
 
 @Serializable
