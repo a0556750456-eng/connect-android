@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,7 @@ fun ChatScreen(
     var uploading by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var otherMemberLastReadAt by remember(conversationId) { mutableStateOf<String?>(null) }
+    var showConversationDetails by remember { mutableStateOf(false) }
 
     fun refreshMessages() {
         scope.launch {
@@ -122,6 +124,24 @@ fun ChatScreen(
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
 
+    if (showConversationDetails) {
+        AlertDialog(
+            onDismissRequest = { showConversationDetails = false },
+            title = { Text("פרטי שיחה") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, fontWeight = FontWeight.SemiBold)
+                    Text("שיחה אישית")
+                    Text(messages.size.toString() + " הודעות נטענו במכשיר")
+                    Text("ההודעות מתעדכנות בזמן אמת כאשר החיבור זמין.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showConversationDetails = false }) { Text("סגירה") }
+            }
+        )
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -132,8 +152,11 @@ fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onBack) { Text("חזרה") }
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("שיחה אישית", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { showConversationDetails = true }) { Text("פרטים") }
                 TextButton(onClick = { refreshMessages() }) { Text("רענון") }
             }
 
