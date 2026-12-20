@@ -2,6 +2,7 @@ package com.connect.app.data
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.functions.functions
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
