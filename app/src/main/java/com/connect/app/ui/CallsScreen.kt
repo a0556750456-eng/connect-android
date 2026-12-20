@@ -26,6 +26,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.webrtc.IceCandidate
 
 @Composable
@@ -38,6 +39,7 @@ fun CallsScreen(
     val repository = remember { CallRepository() }
     val scope = rememberCoroutineScope()
     var incoming by remember { mutableStateOf<List<CallSession>>(emptyList()) }
+    val processedSignalIds = remember(active?.id) { mutableSetOf<String>() }
     var active by remember { mutableStateOf<CallSession?>(null) }
     var engine by remember { mutableStateOf<WebRtcCallEngine?>(null) }
     var pendingTarget by remember { mutableStateOf<PublicProfile?>(null) }
@@ -181,6 +183,7 @@ fun CallsScreen(
         runCatching {
             repository.observeCallSignals(call.id) { signals ->
                 signals.forEach { signal ->
+                    if (!processedSignalIds.add(signal.id)) return@forEach
                     when (signal.signalType) {
                         "offer" -> {
                             val sdp = signal.payload["sdp"]?.jsonPrimitive?.contentOrNull
@@ -217,17 +220,19 @@ fun CallsScreen(
     DisposableEffect(engine, remoteReady, remoteRenderer) {
         val current = engine
         val view = remoteRenderer
+        var attached = false
         if (current != null && view != null && remoteReady) {
-            runCatching { current.attachRemoteRenderer(view) }
+            runCatching { current.attachRemoteRenderer(view) }.onSuccess { attached = true }
         }
-        onDispose { if (current != null && view != null) current.detachRemoteRenderer(view) }
+        onDispose { if (attached && current != null && view != null) current.detachRemoteRenderer(view) }
     }
 
     BackHandler(enabled = active != null) { endCall() }
 
     if (active != null) {
         val call = active!!
-        val otherId = if (call.callerId == callSessionUserId(call, contacts)) call.calleeId else call.callerId
+        val myId = repository.currentUserId().orEmpty()
+        val otherId = if (call.callerId == myId) call.calleeId else call.callerId
         val other = contacts.firstOrNull { it.id == otherId }
         Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -328,7 +333,3 @@ fun CallsScreen(
     }
 }
 
-private fun callSessionUserId(call: CallSession, contacts: List<PublicProfile>): String {
-    // The caller is the only participant whose identity is not inferred from the contact list.
-    return contacts.firstOrNull { it.id == call.callerId }?.id.orEmpty()
-}
