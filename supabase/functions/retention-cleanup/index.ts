@@ -27,6 +27,7 @@ Deno.serve(async (req: Request) => {
   const dryRun = requestBody.dry_run === true;
   const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
   let deletedMessages = 0, deletedFiles = 0, eligibleMessages = 0, eligibleFiles = 0;
+  let deletedStatuses = 0, deletedStatusFiles = 0, eligibleStatuses = 0;
   const batchSize = 300, maxBatches = 20;
 
   try {
@@ -57,6 +58,49 @@ Deno.serve(async (req: Request) => {
       if (oldMessages.length < batchSize) break;
     }
 
+
+    // Remove expired statuses and media only when no status still references it.
+    for (let batch = 0; batch < maxBatches; batch++) {
+      const { data: expiredStatuses, error: statusReadError } = await admin
+        .from("status_updates")
+        .select("id, media_path")
+        .lt("expires_at", new Date().toISOString())
+        .order("expires_at", { ascending: true })
+        .limit(batchSize);
+      if (statusReadError) throw statusReadError;
+      if (!expiredStatuses?.length) break;
+
+      eligibleStatuses += expiredStatuses.length;
+      if (dryRun) break;
+
+      const ids = expiredStatuses.map((status) => status.id);
+      const paths = [...new Set(expiredStatuses
+        .map((status) => status.media_path)
+        .filter((path) => typeof path === "string" && path.length > 0))];
+
+      const { data: references, error: referenceError } = paths.length
+        ? await admin.from("status_updates").select("id, media_path").in("media_path", paths)
+        : { data: [], error: null };
+      if (referenceError) throw referenceError;
+
+      const batchIds = new Set(ids);
+      const referenced = new Set((references ?? [])
+        .filter((row) => !batchIds.has(row.id))
+        .map((row) => row.media_path));
+      const removablePaths = paths.filter((path) => !referenced.has(path));
+      for (let i = 0; i < removablePaths.length; i += 100) {
+        const chunk = removablePaths.slice(i, i + 100);
+        const { error } = await admin.storage.from("status-media").remove(chunk);
+        if (error) throw error;
+        deletedStatusFiles += chunk.length;
+      }
+
+      const { error: statusDeleteError } = await admin.from("status_updates").delete().in("id", ids);
+      if (statusDeleteError) throw statusDeleteError;
+      deletedStatuses += expiredStatuses.length;
+      if (expiredStatuses.length < batchSize) break;
+    }
+
     const { data: staleConversations, error: conversationsError } = await admin.rpc(
       "cleanup_stale_conversations",
       { p_cutoff: cutoff, p_dry_run: dryRun },
@@ -81,10 +125,10 @@ Deno.serve(async (req: Request) => {
     }
 
     return new Response(JSON.stringify({
-      ok: true, dryRun, cutoff, eligibleMessages, eligibleFiles,
+      ok: true, dryRun, cutoff, eligibleMessages, eligibleFiles, eligibleStatuses,
       eligibleConversations: staleConversations ?? 0,
       eligibleSignals: eligibleSignals ?? 0, eligibleCalls: eligibleCalls ?? 0,
-      deletedMessages, deletedFiles, deletedConversations: dryRun ? 0 : (staleConversations ?? 0),
+      deletedMessages, deletedFiles, deletedStatuses, deletedStatusFiles, deletedConversations: dryRun ? 0 : (staleConversations ?? 0),
       deletedSignals, deletedCalls,
       retained: ["auth.users", "profiles", "contact_links", "push_devices", "verified_phone_directory", "avatars"],
     }), { status: 200, headers });
