@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
             ?.let(Uri::decode)
         val linkType = uri?.getQueryParameter("type") ?: fragmentType
         passwordRecoveryRequested = linkType == "recovery"
-        if (SupabaseProvider.isConfigured) {
+        if (SupabaseProvider.isConfigured && uri?.host == "login-callback") {
             SupabaseProvider.client.handleDeeplinks(intent)
         }
     }
