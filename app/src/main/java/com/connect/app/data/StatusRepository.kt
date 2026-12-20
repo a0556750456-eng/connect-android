@@ -20,7 +20,9 @@ data class StatusUpdate(
     @SerialName("created_at") val createdAt: String,
     @SerialName("expires_at") val expiresAt: String,
     @SerialName("recipient_id") val recipientId: String? = null,
-    @SerialName("forwarded_from_id") val forwardedFromId: String? = null
+    @SerialName("forwarded_from_id") val forwardedFromId: String? = null,
+    @SerialName("audience_mode") val audienceMode: String = "contacts",
+    @SerialName("audience_user_ids") val audienceUserIds: List<String> = emptyList()
 )
 
 data class StatusItem(
@@ -98,18 +100,25 @@ class StatusRepository {
         }
     }
 
-    suspend fun createTextStatus(text: String) {
+    suspend fun createTextStatus(
+        text: String,
+        audienceMode: String = "contacts",
+        audienceUserIds: List<String> = emptyList()
+    ) {
         val clean = text.trim()
         require(clean.isNotEmpty()) { "יש לכתוב טקסט לסטטוס" }
         require(clean.length <= 700) { "הסטטוס יכול להכיל עד 700 תווים" }
-        createRow(clean, "text", null)
+        validateAudience(audienceMode, audienceUserIds)
+        createRow(clean, "text", null, audienceMode = audienceMode, audienceUserIds = audienceUserIds)
     }
 
     suspend fun createMediaStatus(
         fileName: String,
         contentType: String,
         bytes: ByteArray,
-        caption: String = ""
+        caption: String = "",
+        audienceMode: String = "contacts",
+        audienceUserIds: List<String> = emptyList()
     ) {
         require(bytes.isNotEmpty()) { "הקובץ ריק" }
         require(bytes.size <= 50 * 1024 * 1024) { "הקובץ גדול מדי (מקסימום 50MB)" }
@@ -118,6 +127,7 @@ class StatusRepository {
             contentType.startsWith("video/") -> "video"
             else -> error("אפשר לפרסם רק תמונה או סרטון")
         }
+        validateAudience(audienceMode, audienceUserIds)
         val safeName = fileName.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("[^A-Za-z0-9._-]"), "_").take(70).ifBlank { "status" }
         val path = "$userId/${UUID.randomUUID()}_$safeName"
@@ -126,7 +136,13 @@ class StatusRepository {
             this.contentType = io.ktor.http.ContentType.parse(contentType)
         }
         try {
-            createRow(caption.trim().take(700), type, path)
+            createRow(
+                caption.trim().take(700),
+                type,
+                path,
+                audienceMode = audienceMode,
+                audienceUserIds = audienceUserIds
+            )
         } catch (error: Exception) {
             runCatching { bucket.delete(path) }
             throw error
@@ -138,7 +154,9 @@ class StatusRepository {
         mediaType: String,
         mediaPath: String?,
         recipientId: String? = null,
-        forwardedFromId: String? = null
+        forwardedFromId: String? = null,
+        audienceMode: String = "contacts",
+        audienceUserIds: List<String> = emptyList()
     ) {
         client.postgrest["status_updates"].insert(
             NewStatusUpdate(
@@ -148,9 +166,26 @@ class StatusRepository {
                 mediaPath = mediaPath,
                 expiresAt = Instant.now().plusSeconds(24 * 60 * 60).toString(),
                 recipientId = recipientId,
-                forwardedFromId = forwardedFromId
+                forwardedFromId = forwardedFromId,
+                audienceMode = audienceMode,
+                audienceUserIds = audienceUserIds
             )
         )
+    }
+
+    private fun validateAudience(mode: String, ids: List<String>) {
+        require(mode in setOf("contacts", "contacts_except", "selected")) {
+            "בחירת קהל הסטטוס אינה תקינה"
+        }
+        require(ids.size <= 500 && ids.distinct().size == ids.size) {
+            "רשימת אנשי הקשר אינה תקינה"
+        }
+        require(mode != "selected" || ids.isNotEmpty()) {
+            "צריך לבחור לפחות איש קשר אחד"
+        }
+        require(mode != "contacts" || ids.isEmpty()) {
+            "אין צורך לבחור אנשי קשר במצב כל אנשי הקשר"
+        }
     }
 
     suspend fun forwardStatus(status: StatusUpdate, recipientId: String) {
