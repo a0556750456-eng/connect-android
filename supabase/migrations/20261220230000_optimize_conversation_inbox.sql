@@ -1,6 +1,6 @@
 -- Fetch the user's conversation inbox in one request instead of N+1 PostgREST calls.
-create index if not exists idx_messages_conversation_sender_created
-    on public.messages (conversation_id, sender_id, created_at desc);
+create index if not exists idx_messages_conversation_created_sender_cover
+    on public.messages (conversation_id, created_at desc) include (sender_id);
 
 create or replace function public.get_my_conversation_summaries()
 returns table (
