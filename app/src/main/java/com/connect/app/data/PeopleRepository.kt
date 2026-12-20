@@ -15,7 +15,7 @@ data class PublicProfile(
 
 @Serializable
 private data class ContactLink(
-    @SerialName("owner_id") val ownerId: String,
+    @SerialName("owner_id") val ownerId: String = "",
     @SerialName("contact_id") val contactId: String
 )
 
