@@ -17,6 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -145,7 +151,7 @@ fun StatusScreen(
                     Text("שתף משהו חדש עם אנשי הקשר", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedButton(onClick = { showComposer = true }, enabled = !busy) {
-                    Text("＋ הוספה")
+                    Text("הוספת עדכון")
                 }
             }
         }
@@ -183,18 +189,22 @@ fun StatusScreen(
                             AsyncImage(
                                 model = item.mediaUrl,
                                 contentDescription = "תצוגה מקדימה של סטטוס",
-                                modifier = Modifier.size(54.dp),
+                                modifier = Modifier.size(54.dp).clip(CircleShape)
+                                    .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
                                 contentScale = ContentScale.Crop
                             )
                         } else {
                             Surface(
-                                modifier = Modifier.size(54.dp),
+                                modifier = Modifier.size(54.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
                                 shape = CircleShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer
+                                color = MaterialTheme.colorScheme.primaryContainer
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Text(if (item.update.mediaType == "video") "▶" else "●")
-                                    Text(if (item.update.mediaType == "video") "וידאו" else "טקסט", style = MaterialTheme.typography.labelSmall)
+                                    Icon(
+                                        if (item.update.mediaType == "video") Icons.Filled.Videocam else Icons.Filled.Description,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
                                 }
                             }
                         }
