@@ -4,10 +4,11 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.storage.storage
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import io.github.jan.supabase.postgrest.postgrest
 
 @Serializable
@@ -67,17 +68,23 @@ eq("id", userId)
         }
     }
 
-    suspend fun requestPhoneChange(phone: String) {
-        client.auth.updateUser { this.phone = normalizePhone(phone) }
+    suspend fun saveContactPhone(phone: String) {
+        val normalized = normalizePhone(phone)
+        client.auth.updateUser {
+            data = buildJsonObject {
+                put("contact_phone", normalized)
+                put("contact_phone_verified", false)
+            }
+        }
     }
 
-    suspend fun verifyPhoneChange(phone: String, token: String) {
-        require(token.matches(Regex("^[0-9]{6}$"))) { "יש להזין קוד בן 6 ספרות" }
-        client.auth.verifyPhoneOtp(
-            type = OtpType.Phone.PHONE_CHANGE,
-            phone = normalizePhone(phone),
-            token = token
-        )
+    fun myContactPhone(): String? {
+        return auth.currentSessionOrNull()
+            ?.user
+            ?.userMetadata
+            ?.get("contact_phone")
+            ?.jsonPrimitive
+            ?.contentOrNull
     }
 
     suspend fun findByVerifiedPhone(phone: String): List<PublicProfile> {
