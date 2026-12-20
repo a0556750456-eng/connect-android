@@ -76,6 +76,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var savingProfile by remember { mutableStateOf(false) }
     var activeConversationId by remember { mutableStateOf<String?>(null) }
     var activeChatPerson by remember { mutableStateOf<PublicProfile?>(null) }
+    var selectedContact by remember { mutableStateOf<PublicProfile?>(null) }
     var openingChat by remember { mutableStateOf(false) }
     var showConversations by remember { mutableStateOf(true) }
     var showProfile by remember { mutableStateOf(false) }
@@ -154,6 +155,10 @@ fun PeopleScreen(onSignOut: () -> Unit) {
         settingsCategory = null
     }
 
+    BackHandler(enabled = selectedContact != null) {
+        selectedContact = null
+    }
+
     BackHandler(enabled = activeConversationId != null) {
         activeConversationId = null
         activeChatPerson = null
@@ -167,6 +172,28 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             title = activeChatPerson?.displayName?.ifBlank { "שיחה" } ?: "שיחה",
             chatRepository = chatRepository,
             onBack = { activeConversationId = null; activeChatPerson = null }
+        )
+        return
+    }
+
+    selectedContact?.let { person ->
+        ContactDetailsScreen(
+            person = person,
+            avatarUrl = repository.avatarUrl(person.avatarPath),
+            onBack = { selectedContact = null },
+            onMessage = {
+                scope.launch {
+                    try {
+                        val conversationId = chatRepository.openOrCreateDirectConversation(person.id)
+                        activeChatPerson = person
+                        selectedContact = null
+                        activeConversationId = conversationId
+                    } catch (error: Exception) {
+                        message = error.message ?: "לא הצלחנו לפתוח שיחה"
+                        selectedContact = null
+                    }
+                }
+            }
         )
         return
     }
