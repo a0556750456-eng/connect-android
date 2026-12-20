@@ -25,6 +25,24 @@ class AuthRepository {
         }
     }
 
+    suspend fun changePassword(currentPassword: String, newPassword: String) {
+        auth.updateUser {
+            password = newPassword
+            this.currentPassword = currentPassword
+        }
+    }
+
+    suspend fun deleteAccount(currentPassword: String) {
+        val email = currentEmail() ?: error("לא נמצא חשבון מחובר")
+        // Re-authenticate before requesting irreversible server-side deletion.
+        auth.signInWith(Email) {
+            this.email = email
+            this.password = currentPassword
+        }
+        SupabaseProvider.client.functions.invoke("delete-account")
+        auth.signOut()
+    }
+
     suspend fun signOut() {
         auth.signOut()
     }
