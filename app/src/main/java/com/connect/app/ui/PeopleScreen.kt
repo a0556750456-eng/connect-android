@@ -214,7 +214,18 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 subtitle = "כאן יופיעו שיחות קוליות ושיחות וידאו, נכנסות ויוצאות.",
                 sections = listOf("שיחה חדשה", "שיחות אחרונות", "שיחות שלא נענו")
             )
-        } else if (showProfile && settingsCategory != null && settingsCategory !in listOf("profile", "account")) {\n            PlaceholderSectionScreen(\n                title = settingsCategory.orEmpty(),\n                subtitle = "המסך נבנה כעת. הפעולות יחוברו לאחר השלמת מבנה האפליקציה.",\n                sections = when (settingsCategory) {\n                    "פרטיות" -> listOf("מי יכול לראות את הפרופיל שלי", "חסומים", "נראות וזמינות")\n                    "התראות" -> listOf("התראות הודעות", "צלילים", "התראות שיחות")\n                    "עזרה ותמיכה" -> listOf("מרכז עזרה", "דיווח על בעיה", "מידע על Connect")\n                    else -> listOf("הגדרות כלליות", "אפשרויות נוספות")\n                }\n            )\n        } else if (showConversations) {
+        } else if (showProfile && settingsCategory != null && settingsCategory !in listOf("profile", "account")) {
+            PlaceholderSectionScreen(
+                title = settingsCategory.orEmpty(),
+                subtitle = "המסך נבנה כעת. הפעולות יחוברו לאחר השלמת מבנה האפליקציה.",
+                sections = when (settingsCategory) {
+                    "פרטיות" -> listOf("מי יכול לראות את הפרופיל שלי", "חסומים", "נראות וזמינות")
+                    "התראות" -> listOf("התראות הודעות", "צלילים", "התראות שיחות")
+                    "עזרה ותמיכה" -> listOf("מרכז עזרה", "דיווח על בעיה", "מידע על Connect")
+                    else -> listOf("הגדרות כלליות", "אפשרויות נוספות")
+                }
+            )
+        } else if (showConversations) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             ConversationsScreen(
                 chatRepository = chatRepository,
@@ -323,6 +334,10 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             }
 
             if (showProfile) {
+            if (settingsCategory == null) {
+                SettingsHomeScreen(onSelect = { settingsCategory = it })
+            } else {
+            if (settingsCategory == "profile") {
             profile?.let {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -347,6 +362,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                         }
                     }
                 }
+            }
             }
 
             if (settingsCategory == "account" && showAccountSettings) {
@@ -426,7 +442,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 }
             }
 
-            if (showDeleteDialog) {
+            if (settingsCategory == "account" && showDeleteDialog) {
                 AlertDialog(
                     onDismissRequest = { if (!accountBusy) showDeleteDialog = false },
                     title = { Text("מחיקת חשבון לצמיתות") },
@@ -477,7 +493,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 )
             }
 
-            if (settingsCategory == "profile") {\n            Text("תמונת פרופיל", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (settingsCategory == "profile") {
+            Text("תמונת פרופיל", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AsyncImage(
                     model = profile?.avatarPath?.let { repository.avatarUrl(it) },
@@ -607,7 +624,9 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             phoneMessage?.let {
                 Text(it, color = if (phoneMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
-            Text("אימות בשיחת טלפון דורש ספק טלפוניה נוסף. כרגע אימות SMS נתמך בפרויקט.")\n            } // profile settings section\n            } // settings category selected
+            Text("אימות בשיחת טלפון דורש ספק טלפוניה נוסף. כרגע אימות SMS נתמך בפרויקט.")
+            } // profile settings section
+            } // settings category selected
             
             }
             if (!showProfile) {
