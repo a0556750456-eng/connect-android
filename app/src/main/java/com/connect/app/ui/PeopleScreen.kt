@@ -230,7 +230,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     "עזרה ותמיכה" -> listOf("מרכז עזרה", "דיווח על בעיה", "מידע על Connect")
                     else -> listOf("הגדרות כלליות", "אפשרויות נוספות")
                 },
-                modifier = Modifier.padding(innerPadding)
+                modifier = Modifier.padding(innerPadding),
+                onBack = { settingsCategory = null }
             )
         } else if (showConversations) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
