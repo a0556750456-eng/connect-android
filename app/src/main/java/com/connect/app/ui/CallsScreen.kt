@@ -114,7 +114,7 @@ fun CallsScreen(
                         PeerConnection.IceConnectionState.COMPLETED -> { remoteAnswered = true; "השיחה מחוברת" }
                         PeerConnection.IceConnectionState.CHECKING -> "יוצר חיבור..."
                         PeerConnection.IceConnectionState.DISCONNECTED -> "החיבור נותק זמנית"
-                        PeerConnection.IceConnectionState.FAILED -> "לא הצלחנו לחבר בין המכשירים"
+                        PeerConnection.IceConnectionState.FAILED -> { message = "לא נוצר חיבור בין המכשירים. ברשתות סלולריות או מאחורי NAT נדרש שרת TURN; אפשר להגדיר אותו בסודות GitHub של הפרויקט."; "החיבור נכשל — נדרש שרת TURN או בדיקת רשת" }
                         PeerConnection.IceConnectionState.CLOSED -> "השיחה הסתיימה"
                         else -> "ממתין לחיבור..."
                     }
