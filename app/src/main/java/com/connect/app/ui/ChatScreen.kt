@@ -507,7 +507,7 @@ fun ChatScreen(
         try {
             chatRepository.observeNewMessages(conversationId) {
                 // Realtime events fetch only rows at or newer than the last cached message.
-                refreshMessages()
+                refreshMessages(refreshExtras = true)
             }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
@@ -633,7 +633,7 @@ fun ChatScreen(
                                 pollQuestion = ""
                                 pollOptions = listOf("", "")
                                 showCreatePollDialog = false
-                                refreshMessages()
+                                refreshMessages(fullSync = true, refreshExtras = true)
                             } catch (error: Exception) {
                                 errorText = error.message ?: "יצירת הסקר נכשלה"
                             } finally { pollBusy = false }
