@@ -99,6 +99,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 
+private enum class ChatMenu { CONVERSATION, ATTACHMENT }
+
 private data class PendingChatAttachment(
     val fileName: String,
     val contentType: String,
@@ -142,7 +144,7 @@ fun ChatScreen(
     var sending by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     var pendingAttachment by remember(conversationId) { mutableStateOf<PendingChatAttachment?>(null) }
-    var attachmentMenuExpanded by remember { mutableStateOf(false) }
+    var activeMenu by remember { mutableStateOf<ChatMenu?>(null) }
     var pendingLocationAction by remember { mutableStateOf("single") }
     var liveLocationJob by remember { mutableStateOf<Job?>(null) }
     var liveLocationMessageId by remember { mutableStateOf<String?>(null) }
@@ -167,7 +169,7 @@ fun ChatScreen(
     var pollQuestion by remember { mutableStateOf("") }
     var pollOptions by remember { mutableStateOf(listOf("", "")) }
     var pollBusy by remember { mutableStateOf(false) }
-    var menuExpanded by remember { mutableStateOf(false) }
+
     var showWallpaperPicker by remember { mutableStateOf(false) }
     var wallpaperKey by remember(conversationId) {
         mutableStateOf(context.getSharedPreferences("connect_chat_wallpapers", Context.MODE_PRIVATE).getString(conversationId, "default") ?: "default")
@@ -869,25 +871,25 @@ fun ChatScreen(
                     Text(if (isGroup) "קבוצה" else "שיחה אישית", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Box {
-                    IconButton(onClick = { menuExpanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "אפשרויות שיחה") }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("חיפוש בהודעות") }, onClick = { menuExpanded = false; searchOpen = !searchOpen; searchQuery = "" })
-                        DropdownMenuItem(text = { Text("שינוי טפט") }, onClick = { menuExpanded = false; showWallpaperPicker = true })
-                        DropdownMenuItem(text = { Text("פרטי שיחה") }, onClick = { menuExpanded = false; showConversationDetails = true })
+                    IconButton(onClick = { activeMenu = if (activeMenu == ChatMenu.CONVERSATION) null else ChatMenu.CONVERSATION }) { Icon(Icons.Filled.MoreVert, contentDescription = "אפשרויות שיחה") }
+                    DropdownMenu(expanded = activeMenu == ChatMenu.CONVERSATION, onDismissRequest = { activeMenu = null }) {
+                        DropdownMenuItem(text = { Text("חיפוש בהודעות") }, onClick = { activeMenu = null; searchOpen = !searchOpen; searchQuery = "" })
+                        DropdownMenuItem(text = { Text("שינוי טפט") }, onClick = { activeMenu = null; showWallpaperPicker = true })
+                        DropdownMenuItem(text = { Text("פרטי שיחה") }, onClick = { activeMenu = null; showConversationDetails = true })
                         if (isGroup) {
                             DropdownMenuItem(text = { Text("ניהול קבוצה") }, onClick = {
-                                menuExpanded = false
+                                activeMenu = null
                                 showGroupManagement = true
                                 loadGroupManagement()
                             })
                             DropdownMenuItem(text = { Text("יצירת סקר") }, onClick = {
-                                menuExpanded = false
+                                activeMenu = null
                                 pollQuestion = ""
                                 pollOptions = listOf("", "")
                                 showCreatePollDialog = true
                             })
                         }
-                        DropdownMenuItem(text = { Text("רענון הודעות") }, onClick = { menuExpanded = false; refreshMessages(fullSync = true, refreshExtras = true) })
+                        DropdownMenuItem(text = { Text("רענון הודעות") }, onClick = { activeMenu = null; refreshMessages(fullSync = true, refreshExtras = true) })
                     }
                 }
             }
@@ -1126,44 +1128,44 @@ fun ChatScreen(
                 Box {
                     TextButton(
                         enabled = !uploading && !sending,
-                        onClick = { attachmentMenuExpanded = true }
+                        onClick = { activeMenu = if (activeMenu == ChatMenu.ATTACHMENT) null else ChatMenu.ATTACHMENT }
                     ) { Text("＋") }
                     DropdownMenu(
-                        expanded = attachmentMenuExpanded,
-                        onDismissRequest = { attachmentMenuExpanded = false }
+                        expanded = activeMenu == ChatMenu.ATTACHMENT,
+                        onDismissRequest = { activeMenu = null }
                     ) {
                         DropdownMenuItem(
                             text = { Text("בחירת תמונה") },
                             onClick = {
-                                attachmentMenuExpanded = false
+                                activeMenu = null
                                 imagePicker.launch("image/*")
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("צילום תמונה") },
                             onClick = {
-                                attachmentMenuExpanded = false
+                                activeMenu = null
                                 cameraLauncher.launch(null)
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("צירוף קובץ") },
                             onClick = {
-                                attachmentMenuExpanded = false
+                                activeMenu = null
                                 attachmentPicker.launch(arrayOf("*/*"))
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("שליחת מיקום") },
                             onClick = {
-                                attachmentMenuExpanded = false
+                                activeMenu = null
                                 requestChatLocation(false)
                             }
                         )
                         DropdownMenuItem(
                             text = { Text(if (liveLocationActive) "עצירת מיקום בזמן אמת" else "שיתוף מיקום בזמן אמת") },
                             onClick = {
-                                attachmentMenuExpanded = false
+                                activeMenu = null
                                 if (liveLocationActive) stopLiveLocationSharing()
                                 else requestChatLocation(true)
                             }
