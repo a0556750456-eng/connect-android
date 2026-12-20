@@ -39,21 +39,23 @@ class ConnectApplication : Application() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(
-                "connect_messages",
+                "connect_messages_v2",
                 "הודעות",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "התראות על הודעות חדשות"
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                 enableVibration(true)
             }
         )
         manager.createNotificationChannel(
             NotificationChannel(
-                "connect_calls_v2",
+                "connect_calls_v3",
                 "שיחות נכנסות",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "צלצול לשיחות נכנסות"
+                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                 enableVibration(true)
                 setSound(
                     RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
