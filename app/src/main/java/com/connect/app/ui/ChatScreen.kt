@@ -999,7 +999,7 @@ fun ChatScreen(
                                             LaunchedEffect(message.id, message.mediaPath) {
                                                 imageLoading = true
                                                 imageFile = runCatching {
-                                                    mediaCache.getImageFile(chatRepository, message.mediaPath)
+                                                    mediaCache.getImageFile(chatRepository, message.mediaPath, message.createdAt)
                                                 }.getOrNull()
                                                 imageLoading = false
                                             }
