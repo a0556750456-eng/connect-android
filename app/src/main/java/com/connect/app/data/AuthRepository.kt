@@ -62,6 +62,7 @@ class AuthRepository {
     }
 
     suspend fun signOut() {
+        runCatching { PushTokenRepository().unregisterCurrentDevice() }
         auth.signOut()
     }
 
