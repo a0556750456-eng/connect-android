@@ -33,6 +33,7 @@ class PeopleRepository {
         return client.postgrest["profiles"].select(columns = profileColumns) {
             filter {
                 eq("id", userId)
+            }
             limit(1)
             }
         }.decodeList<PublicProfile>().firstOrNull()
@@ -69,6 +70,7 @@ class PeopleRepository {
             filter {
                 ilike("display_name", "%$query%")
                 neq("id", userId)
+            }
             limit(25)
             }
         }.decodeList<PublicProfile>()
@@ -76,6 +78,7 @@ class PeopleRepository {
             filter {
                 ilike("username", "%$query%")
                 neq("id", userId)
+            }
             limit(25)
             }
         }.decodeList<PublicProfile>()
