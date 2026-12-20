@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatMessage
 import com.connect.app.data.ChatRepository
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 @Composable
 fun ChatScreen(
@@ -93,9 +95,9 @@ fun ChatScreen(
                     )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
                         ?: "קובץ מצורף"
                     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: error("לא ניתן לקרוא את הקובץ")
-                    require(bytes.size <= 20 * 1024 * 1024) { "גודל הקובץ המרבי הוא 20MB" }
+                    val bytes = context.contentResolver.openInputStream(uri)?.use {
+                        readLimitedBytes(it, 20 * 1024 * 1024)
+                    } ?: error("לא ניתן לקרוא את הקובץ")
                     chatRepository.uploadAttachment(conversationId, name, mime, bytes)
                     messages = chatRepository.loadMessages(conversationId)
                     errorText = null
@@ -298,4 +300,20 @@ fun ChatScreen(
             }
         }
     }
+}
+
+
+private fun readLimitedBytes(input: InputStream, maxBytes: Int): ByteArray {
+    val output = ByteArrayOutputStream(minOf(maxBytes, 8192))
+    val buffer = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        if (count == 0) continue
+        require(count <= maxBytes - total) { "גודל הקובץ המרבי הוא 20MB" }
+        total += count
+        output.write(buffer, 0, count)
+    }
+    return output.toByteArray()
 }
