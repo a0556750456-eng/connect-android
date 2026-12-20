@@ -3,7 +3,6 @@ package com.connect.app.data
 import com.google.firebase.messaging.FirebaseMessaging
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
-import io.github.jan.supabase.postgrest.query.filter.FilterOperator
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -23,10 +22,15 @@ class PushTokenRepository {
         require(token.isNotBlank()) { "אסימון ההתראות אינו תקין" }
         val userId = client.auth.currentSessionOrNull()?.user?.id
             ?: error("צריך להתחבר כדי לרשום התראות")
+        // Replace only this account's token row; the database unique key prevents duplicates.
+        client.postgrest["push_devices"].delete {
+            filter {
+                eq("user_id", userId)
+                eq("fcm_token", token)
+            }
+        }
         client.postgrest["push_devices"].insert(
-            PushDevice(userId = userId, fcmToken = token),
-            upsert = true,
-            onConflict = "fcm_token"
+            PushDevice(userId = userId, fcmToken = token)
         )
     }
 
