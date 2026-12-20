@@ -49,6 +49,8 @@ class WebRtcCallEngine(
     private var surfaceTextureHelper: SurfaceTextureHelper? = null
     private var localVideoTrack: VideoTrack? = null
     private var remoteVideoTrack: VideoTrack? = null
+    private var remoteDescriptionSet = false
+    private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
     private val peer: PeerConnection
     private var closed = false
 
@@ -142,6 +144,8 @@ class WebRtcCallEngine(
         checkOpen()
         peer.setRemoteDescription(object : SdpObserver {
             override fun onSetSuccess() {
+                remoteDescriptionSet = true
+                flushRemoteCandidates()
                 peer.createAnswer(descriptionObserver("answer"), MediaConstraints())
             }
             override fun onSetFailure(error: String) = listener.onError(error)
@@ -153,7 +157,10 @@ class WebRtcCallEngine(
     fun applyAnswer(answerSdp: String) {
         checkOpen()
         peer.setRemoteDescription(object : SdpObserver {
-            override fun onSetSuccess() = Unit
+            override fun onSetSuccess() {
+                remoteDescriptionSet = true
+                flushRemoteCandidates()
+            }
             override fun onSetFailure(error: String) = listener.onError(error)
             override fun onCreateSuccess(description: SessionDescription) = Unit
             override fun onCreateFailure(error: String) = listener.onError(error)
@@ -161,7 +168,15 @@ class WebRtcCallEngine(
     }
 
     fun addRemoteIceCandidate(sdpMid: String?, sdpMLineIndex: Int, candidate: String) {
-        if (!closed) peer.addIceCandidate(IceCandidate(sdpMid, sdpMLineIndex, candidate))
+        if (closed) return
+        val ice = IceCandidate(sdpMid, sdpMLineIndex, candidate)
+        if (remoteDescriptionSet) peer.addIceCandidate(ice) else pendingRemoteCandidates += ice
+    }
+
+    private fun flushRemoteCandidates() {
+        if (closed || !remoteDescriptionSet) return
+        pendingRemoteCandidates.forEach { peer.addIceCandidate(it) }
+        pendingRemoteCandidates.clear()
     }
 
     fun setMicrophoneEnabled(enabled: Boolean) {
