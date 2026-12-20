@@ -1,6 +1,9 @@
 package com.connect.app.data
 
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.realtime.PostgresAction
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -27,6 +30,33 @@ private data class NewChatMessage(
     @SerialName("message_type") val messageType: String = "text"
 )
 
+@Serializable
+private data class ConversationMemberRow(
+    @SerialName("conversation_id") val conversationId: String,
+    @SerialName("user_id") val userId: String
+)
+
+@Serializable
+private data class ConversationRow(
+    val id: String,
+    val kind: String,
+    val title: String? = null
+)
+
+@Serializable
+private data class LatestMessageRow(
+    val body: String,
+    @SerialName("created_at") val createdAt: String
+)
+
+data class ConversationSummary(
+    val conversationId: String,
+    val displayName: String,
+    val username: String?,
+    val lastMessage: String,
+    val lastMessageAt: String?
+)
+
 class ChatRepository {
     private val client get() = SupabaseProvider.client
     private val auth get() = client.gotrue
@@ -40,6 +70,60 @@ class ChatRepository {
             function = "create_direct_conversation",
             parameters = DirectConversationParams(otherUserId)
         ).decodeAs<String>()
+    }
+
+    suspend fun loadConversations(): List<ConversationSummary> {
+        val userId = currentUserId()
+        val memberships = client.postgrest["conversation_members"].select(
+            columns = Columns.list("conversation_id, user_id")
+        ) {
+            eq("user_id", userId)
+            limit(200)
+        }.decodeList<ConversationMemberRow>()
+
+        return memberships.mapNotNull { membership ->
+            runCatching {
+                val conversation = client.postgrest["conversations"].select(
+                    columns = Columns.list("id, kind, title")
+                ) {
+                    eq("id", membership.conversationId)
+                    limit(1)
+                }.decodeList<ConversationRow>().firstOrNull() ?: return@runCatching null
+
+                if (conversation.kind != "direct") return@runCatching null
+
+                val otherMember = client.postgrest["conversation_members"].select(
+                    columns = Columns.list("conversation_id, user_id")
+                ) {
+                    eq("conversation_id", conversation.id)
+                    neq("user_id", userId)
+                    limit(1)
+                }.decodeList<ConversationMemberRow>().firstOrNull() ?: return@runCatching null
+
+                val person = client.postgrest["profiles"].select(
+                    columns = Columns.list("id, username, display_name, bio, avatar_path")
+                ) {
+                    eq("id", otherMember.userId)
+                    limit(1)
+                }.decodeList<PublicProfile>().firstOrNull() ?: return@runCatching null
+
+                val latest = client.postgrest["messages"].select(
+                    columns = Columns.list("body, created_at")
+                ) {
+                    eq("conversation_id", conversation.id)
+                    order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
+                    limit(1)
+                }.decodeList<LatestMessageRow>().firstOrNull()
+
+                ConversationSummary(
+                    conversationId = conversation.id,
+                    displayName = person.displayName.ifBlank { "משתמש Connect" },
+                    username = person.username,
+                    lastMessage = latest?.body ?: "עדיין אין הודעות",
+                    lastMessageAt = latest?.createdAt
+                )
+            }.getOrNull()
+        }.sortedByDescending { it.lastMessageAt.orEmpty() }
     }
 
     suspend fun loadMessages(conversationId: String): List<ChatMessage> {
@@ -63,5 +147,21 @@ class ChatRepository {
                 body = body
             )
         )
+    }
+
+    suspend fun observeNewMessages(conversationId: String, onChange: suspend () -> Unit) {
+        val channel = client.realtime.createChannel("chat-$conversationId")
+        val changes: Flow<PostgresAction.Insert> =
+            channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
+                table = "messages"
+                filter = "conversation_id=eq.$conversationId"
+            }
+        try {
+            client.realtime.connect()
+            channel.join(blockUntilJoined = true)
+            changes.collect { onChange() }
+        } finally {
+            channel.leave()
+        }
     }
 }
