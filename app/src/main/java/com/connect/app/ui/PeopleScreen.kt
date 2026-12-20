@@ -241,7 +241,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(if (showProfile) "הגדרות" else "אנשי קשר", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(if (showProfile) (settingsCategory ?: "הגדרות") else "אנשי קשר", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 if (showProfile) {
                     TextButton(onClick = onSignOut) { Text("התנתקות") }
                 } else {
