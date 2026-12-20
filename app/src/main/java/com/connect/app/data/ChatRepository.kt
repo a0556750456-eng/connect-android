@@ -240,6 +240,25 @@ eq("id", otherMember.userId)
     suspend fun createAttachmentUrl(path: String): String =
         client.storage["chat-media"].createSignedUrl(path, 15.minutes)
 
+    suspend fun sendLocationMessage(
+        conversationId: String,
+        latitude: Double,
+        longitude: Double,
+        live: Boolean
+    ) {
+        require(latitude in -90.0..90.0 && longitude in -180.0..180.0) {
+            "נתוני המיקום אינם תקינים"
+        }
+        client.postgrest["messages"].insert(
+            NewChatMessage(
+                conversationId = conversationId,
+                senderId = currentUserId(),
+                body = "$latitude,$longitude",
+                messageType = if (live) "live_location" else "location"
+            )
+        )
+    }
+
     suspend fun sendTextMessage(conversationId: String, text: String) {
         val body = text.trim()
         require(body.isNotEmpty()) { "אי אפשר לשלוח הודעה ריקה" }
