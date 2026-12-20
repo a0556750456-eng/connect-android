@@ -37,7 +37,7 @@ class PushReceiver : BroadcastReceiver() {
             context, requestCode, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = NotificationCompat.Builder(context, if (isCall) "connect_calls_v2" else "connect_messages")
+        val builder = NotificationCompat.Builder(context, if (isCall) "connect_calls_v3" else "connect_messages_v2")
             .setSmallIcon(if (isCall) android.R.drawable.sym_call_incoming else android.R.drawable.sym_action_chat)
             .setContentTitle(title)
             .setContentText(body)
@@ -47,8 +47,9 @@ class PushReceiver : BroadcastReceiver() {
             .setOngoing(isCall)
             .setCategory(if (isCall) NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+        if (isCall) builder.setFullScreenIntent(pendingIntent, true)
         if (!isCall) builder.setTimeoutAfter(48L * 60L * 60L * 1000L)
         try {
             NotificationManagerCompat.from(context).notify(requestCode, builder.build())
@@ -61,10 +62,10 @@ class PushReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val messages = NotificationChannel(
-            "connect_messages", "הודעות", NotificationManager.IMPORTANCE_HIGH
+            "connect_messages_v2", "הודעות", NotificationManager.IMPORTANCE_HIGH
         ).apply { description = "התראות על הודעות חדשות" }
         val calls = NotificationChannel(
-            "connect_calls_v2", "שיחות", NotificationManager.IMPORTANCE_HIGH
+            "connect_calls_v3", "שיחות", NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "צלצול לשיחות נכנסות"
             enableVibration(true)
