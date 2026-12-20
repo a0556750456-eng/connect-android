@@ -85,6 +85,8 @@ fun StatusScreen(
     var showComposer by remember { mutableStateOf(false) }
     var audienceMode by remember { mutableStateOf("contacts") }
     var selectedAudienceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var mutedAuthorIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showMutedDialog by remember { mutableStateOf(false) }
 
     fun resetAudience() {
         audienceMode = "contacts"
@@ -97,6 +99,7 @@ fun StatusScreen(
             errorText = null
             try {
                 statuses = repository.loadStatuses()
+                mutedAuthorIds = repository.loadMutedAuthorIds()
             } catch (error: Exception) {
                 errorText = error.message ?: "לא ניתן לטעון סטטוסים"
             } finally {
@@ -160,7 +163,10 @@ fun StatusScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("עדכונים", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            TextButton(onClick = { refresh() }, enabled = !loading) { Text("רענון") }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { showMutedDialog = true }) { Text("מושתקים (${mutedAuthorIds.size})") }
+                TextButton(onClick = { refresh() }, enabled = !loading) { Text("רענון") }
+            }
         }
 
         errorText?.let {
@@ -397,6 +403,49 @@ fun StatusScreen(
         )
     }
 
+    if (showMutedDialog) {
+        AlertDialog(
+            onDismissRequest = { showMutedDialog = false },
+            title = { Text("סטטוסים מושתקים") },
+            text = {
+                if (mutedAuthorIds.isEmpty()) {
+                    Text("אין אנשי קשר מושתקים כרגע.")
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        mutedAuthorIds.forEach { mutedId ->
+                            val person = contacts.firstOrNull { it.id == mutedId }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(person?.displayName?.ifBlank { "איש קשר" } ?: "איש קשר")
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        try {
+                                            repository.unmuteAuthor(mutedId)
+                                            mutedAuthorIds = mutedAuthorIds - mutedId
+                                            refresh()
+                                        } catch (error: Exception) {
+                                            errorText = error.message ?: "לא ניתן לבטל השתקה"
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
+                                }) { Text("בטל השתקה") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMutedDialog = false }) { Text("סגירה") } }
+        )
+    }
+
     viewingStatuses?.let { sequence ->
         val item = sequence.getOrNull(viewingIndex)
         if (item == null) {
@@ -446,7 +495,25 @@ fun StatusScreen(
                                 Text(item.author?.displayName ?: "סטטוס", color = Color.White, fontWeight = FontWeight.SemiBold)
                                 Text(item.update.createdAt, color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                             }
-                            TextButton(onClick = { viewingStatuses = null }) { Text("סגירה", color = Color.White) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (item.update.authorId != currentUserId) {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            try {
+                                                repository.muteAuthor(item.update.authorId)
+                                                viewingStatuses = null
+                                                refresh()
+                                            } catch (error: Exception) {
+                                                errorText = error.message ?: "לא ניתן להשתיק את איש הקשר"
+                                            } finally {
+                                                busy = false
+                                            }
+                                        }
+                                    }) { Text("השתק", color = Color.White) }
+                                }
+                                TextButton(onClick = { viewingStatuses = null }) { Text("סגירה", color = Color.White) }
+                            }
                         }
                         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             when {
