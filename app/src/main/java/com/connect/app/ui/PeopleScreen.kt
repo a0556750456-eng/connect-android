@@ -255,6 +255,18 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 showConversations = false
                 showProfile = false
                 showUpdates = false
+            },
+            onRemoveContact = {
+                scope.launch {
+                    try {
+                        repository.removeContact(person.id)
+                        contacts = repository.contacts()
+                        selectedContact = null
+                        message = "איש הקשר הוסר מהרשימה שלך"
+                    } catch (error: Exception) {
+                        message = error.message ?: "לא ניתן להסיר את איש הקשר"
+                    }
+                }
             }
         )
         return
