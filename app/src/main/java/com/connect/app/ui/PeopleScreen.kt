@@ -418,6 +418,21 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 )
             }
 
+            Text("תמונת פרופיל", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AsyncImage(
+                    model = profile?.avatarPath?.let { repository.avatarUrl(it) },
+                    contentDescription = "תמונת פרופיל",
+                    modifier = Modifier.size(64.dp).clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Button(onClick = { avatarPicker.launch("image/*") }, enabled = !avatarBusy) {
+                        Text(if (avatarBusy) "מעלה תמונה..." else "בחירת תמונה")
+                    }
+                    avatarMessage?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
+                }
+            }
             Text("עריכת הפרופיל", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = displayName,
@@ -467,14 +482,82 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 else Text("שמירת פרופיל")
             }
 
+            Text("מספר טלפון מאומת", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("המספר ישמש לאיתור חשבון Connect ולא יוצג בפרופיל הציבורי.")
+            OutlinedTextField(
+                value = phoneNumber,
+                onValueChange = { phoneNumber = it; phoneMessage = null },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("מספר טלפון") },
+                placeholder = { Text("05XXXXXXXX או +972...") }
+            )
+            Button(
+                onClick = {
+                    scope.launch {
+                        phoneBusy = true
+                        phoneMessage = null
+                        try {
+                            repository.requestPhoneChange(phoneNumber)
+                            pendingPhone = phoneNumber
+                            phoneCode = ""
+                            phoneMessage = "שלחנו קוד אימות ב-SMS. המספר יתווסף רק אחרי אימות."
+                            phoneMessageIsError = false
+                        } catch (error: Exception) {
+                            phoneMessage = error.message ?: "שליחת קוד האימות נכשלה"
+                            phoneMessageIsError = true
+                        } finally {
+                            phoneBusy = false
+                        }
+                    }
+                },
+                enabled = !phoneBusy && phoneNumber.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (phoneBusy) "שולח קוד..." else "שליחת קוד ב-SMS") }
+            if (pendingPhone != null) {
+                OutlinedTextField(
+                    value = phoneCode,
+                    onValueChange = { phoneCode = it.filter(Char::isDigit).take(6) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("קוד אימות בן 6 ספרות") }
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            phoneBusy = true
+                            phoneMessage = null
+                            try {
+                                repository.verifyPhoneChange(pendingPhone.orEmpty(), phoneCode)
+                                phoneMessage = "המספר אומת ונשמר. כעת ניתן למצוא אותך לפי המספר."
+                                phoneMessageIsError = false
+                                pendingPhone = null
+                                phoneCode = ""
+                            } catch (error: Exception) {
+                                phoneMessage = error.message ?: "אימות המספר נכשל"
+                                phoneMessageIsError = true
+                            } finally {
+                                phoneBusy = false
+                            }
+                        }
+                    },
+                    enabled = !phoneBusy && phoneCode.length == 6,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (phoneBusy) "מאמת..." else "אימות מספר הטלפון") }
+            }
+            phoneMessage?.let {
+                Text(it, color = if (phoneMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            }
+            Text("אימות בשיחת טלפון דורש ספק טלפוניה נוסף. כרגע אימות SMS נתמך בפרויקט.")
+            
             Text("חיפוש משתמשים", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = search,
                 onValueChange = { search = it; results = emptyList(); message = null },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("שם או שם משתמש") },
-                placeholder = { Text("הקלד לפחות שתי אותיות") }
+                label = { Text("שם, שם משתמש או מספר טלפון") },
+                placeholder = { Text("חפש שם או הזן מספר טלפון מדויק") }
             )
             Button(
                 onClick = {
