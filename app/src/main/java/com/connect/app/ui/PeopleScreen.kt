@@ -76,6 +76,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var openingChat by remember { mutableStateOf(false) }
     var showConversations by remember { mutableStateOf(true) }
     var showProfile by remember { mutableStateOf(false) }
+    var showUpdates by remember { mutableStateOf(false) }
+    var showCalls by remember { mutableStateOf(false) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var installingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(0) }
@@ -161,26 +163,50 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             NavigationBar {
                 NavigationBarItem(
                     selected = showConversations,
-                    onClick = { showConversations = true; showProfile = false },
+                    onClick = { showConversations = true; showProfile = false; showUpdates = false; showCalls = false },
                     icon = { Text("💬") },
                     label = { Text("שיחות") }
                 )
                 NavigationBarItem(
-                    selected = !showConversations && !showProfile,
-                    onClick = { showConversations = false; showProfile = false },
+                    selected = !showConversations && !showProfile && !showUpdates && !showCalls,
+                    onClick = { showConversations = false; showProfile = false; showUpdates = false; showCalls = false },
                     icon = { Text("👥") },
                     label = { Text("אנשי קשר") }
                 )
                 NavigationBarItem(
+                    selected = showUpdates,
+                    onClick = { showConversations = false; showProfile = false; showUpdates = true; showCalls = false },
+                    icon = { Text("◉") },
+                    label = { Text("עדכונים") }
+                )
+                NavigationBarItem(
+                    selected = showCalls,
+                    onClick = { showConversations = false; showProfile = false; showUpdates = false; showCalls = true },
+                    icon = { Text("📞") },
+                    label = { Text("שיחות") }
+                )
+                NavigationBarItem(
                     selected = showProfile,
-                    onClick = { showConversations = false; showProfile = true },
-                    icon = { Text("👤") },
-                    label = { Text("פרופיל") }
+                    onClick = { showConversations = false; showProfile = true; showUpdates = false; showCalls = false },
+                    icon = { Text("⚙") },
+                    label = { Text("הגדרות") }
                 )
             }
         }
     ) { innerPadding ->
-        if (showConversations) {
+        if (showUpdates) {
+            PlaceholderSectionScreen(
+                title = "עדכונים",
+                subtitle = "מקום לעדכוני סטטוס, תמונות וסרטונים מהאנשים שלך.",
+                sections = listOf("הסטטוס שלי", "עדכונים אחרונים", "עדכונים שהשתקת")
+            )
+        } else if (showCalls) {
+            PlaceholderSectionScreen(
+                title = "שיחות",
+                subtitle = "כאן יופיעו שיחות קוליות ושיחות וידאו, נכנסות ויוצאות.",
+                sections = listOf("שיחה חדשה", "שיחות אחרונות", "שיחות שלא נענו")
+            )
+        } else if (showConversations) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             ConversationsScreen(
                 chatRepository = chatRepository,
@@ -209,7 +235,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(if (showProfile) "הפרופיל שלי" else "אנשי קשר", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(if (showProfile) "הגדרות" else "אנשי קשר", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 if (showProfile) {
                     TextButton(onClick = onSignOut) { Text("התנתקות") }
                 } else {
