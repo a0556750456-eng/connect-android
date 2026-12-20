@@ -53,6 +53,7 @@ fun ChatScreen(
         scope.launch {
             try {
                 messages = chatRepository.loadMessages(conversationId)
+                chatRepository.markConversationRead(conversationId)
                 errorText = null
             } catch (error: Exception) {
                 errorText = error.message ?: "לא הצלחנו לטעון את ההודעות"
@@ -68,6 +69,7 @@ fun ChatScreen(
             try {
                 chatRepository.observeNewMessages(conversationId) {
                     messages = chatRepository.loadMessages(conversationId)
+                    chatRepository.markConversationRead(conversationId)
                     errorText = null
                 }
             } catch (error: Exception) {
