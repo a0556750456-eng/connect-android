@@ -65,6 +65,12 @@ class MainActivity : ComponentActivity() {
     private var passwordRecoveryRequested by mutableStateOf(false)
     var pendingPushIntent by mutableStateOf<Intent?>(null)
         private set
+    var pendingGroupInviteToken by mutableStateOf<String?>(null)
+        private set
+
+    fun consumeGroupInviteIntent() {
+        pendingGroupInviteToken = null
+    }
 
     fun consumePushIntent() {
         pendingPushIntent = null
@@ -102,6 +108,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleAuthDeepLink(intent: Intent) {
         val uri = intent.data
+        if (uri?.scheme == "connect" && uri.host == "group-invite") {
+            pendingGroupInviteToken = uri.lastPathSegment?.takeIf { it.matches(Regex("^[a-fA-F0-9]{64}$")) }
+        }
         val fragmentType = uri?.fragment
             ?.split("&")
             ?.firstOrNull { it.substringBefore("=") == "type" }
