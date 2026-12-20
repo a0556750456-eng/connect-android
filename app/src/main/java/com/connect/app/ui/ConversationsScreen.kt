@@ -62,7 +62,9 @@ fun ConversationsScreen(
     onBack: () -> Unit,
     onNewChat: () -> Unit = {},
     contacts: List<PublicProfile> = emptyList(),
-    onGroupCreated: (String, String) -> Unit = { _, _ -> }
+    onGroupCreated: (String, String) -> Unit = { _, _ -> },
+    initialInviteToken: String? = null,
+    onJoinGroupInvite: suspend (String) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -91,6 +93,10 @@ fun ConversationsScreen(
     var selectedGroupMembers by remember { mutableStateOf<Set<String>>(emptySet()) }
     var creatingGroup by remember { mutableStateOf(false) }
     var groupError by remember { mutableStateOf<String?>(null) }
+    var showJoinInvite by remember { mutableStateOf(false) }
+    var inviteToken by remember { mutableStateOf("") }
+    var joiningInvite by remember { mutableStateOf(false) }
+    var joinInviteError by remember { mutableStateOf<String?>(null) }
     val visibleConversations = conversations.filter { conversation ->
         (!unreadOnly || conversation.unreadCount > 0) &&
             (searchText.isBlank() || conversation.displayName.contains(searchText, ignoreCase = true) ||
@@ -112,6 +118,12 @@ fun ConversationsScreen(
     }
 
     LaunchedEffect(appResumed) { if (appResumed) refresh() }
+    LaunchedEffect(initialInviteToken) {
+        if (!initialInviteToken.isNullOrBlank()) {
+            inviteToken = initialInviteToken
+            showJoinInvite = true
+        }
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -132,6 +144,9 @@ fun ConversationsScreen(
                 }
                 IconButton(onClick = { showCreateGroup = true; groupError = null }) {
                     Icon(Icons.Filled.Forum, contentDescription = "קבוצה חדשה")
+                }
+                TextButton(onClick = { showJoinInvite = true; joinInviteError = null }) {
+                    Text("הצטרפות")
                 }
                 IconButton(onClick = { refresh() }) {
                     Icon(Icons.Filled.Refresh, contentDescription = "רענון שיחות")
@@ -269,6 +284,52 @@ fun ConversationsScreen(
 
             errorText?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
+    }
+
+    if (showJoinInvite) {
+        AlertDialog(
+            onDismissRequest = { if (!joiningInvite) showJoinInvite = false },
+            title = { Text("הצטרפות לקבוצה") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("הדבק כאן קישור הזמנה או את קוד ההזמנה שקיבלת.")
+                    OutlinedTextField(
+                        value = inviteToken,
+                        onValueChange = {
+                            inviteToken = it.trim().take(256)
+                            joinInviteError = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("קישור או קוד הזמנה") },
+                        singleLine = true
+                    )
+                    joinInviteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (joiningInvite) CircularProgressIndicator()
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !joiningInvite && inviteToken.isNotBlank(), onClick = {
+                    val token = inviteToken.trim().substringAfterLast('/').substringBefore('?')
+                    scope.launch {
+                        joiningInvite = true
+                        joinInviteError = null
+                        try {
+                            onJoinGroupInvite(token)
+                            showJoinInvite = false
+                            inviteToken = ""
+                            refresh()
+                        } catch (error: Exception) {
+                            joinInviteError = error.message ?: "לא ניתן להצטרף לקבוצה עם הקישור הזה"
+                        } finally {
+                            joiningInvite = false
+                        }
+                    }
+                }) { Text(if (joiningInvite) "מצטרף..." else "הצטרפות") }
+            },
+            dismissButton = {
+                TextButton(enabled = !joiningInvite, onClick = { showJoinInvite = false }) { Text("ביטול") }
+            }
+        )
     }
 
     if (showCreateGroup) {

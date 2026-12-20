@@ -207,6 +207,18 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
         activeChatPerson = null
     }
 
+    LaunchedEffect((activity as? com.connect.app.MainActivity)?.pendingGroupInviteToken) {
+        if (!(activity as? com.connect.app.MainActivity)?.pendingGroupInviteToken.isNullOrBlank()) {
+            showConversations = true
+            showProfile = false
+            showUpdates = false
+            showCalls = false
+            selectedContact = null
+            activeConversationId = null
+            callTarget = null
+        }
+    }
+
     LaunchedEffect(Unit) { refresh() }
 
     // FCM token registration is lightweight and runs only when the app is visible.
@@ -572,6 +584,19 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                     activeChatPerson = PublicProfile(id = "", displayName = title)
                     activeConversationKind = "group"
                     activeConversationId = id
+                },
+                initialInviteToken = (activity as? com.connect.app.MainActivity)?.pendingGroupInviteToken,
+                onJoinGroupInvite = { token ->
+                    val groupId = chatRepository.joinGroupByInvite(token)
+                    val details = chatRepository.loadGroupDetails(groupId)
+                    activeChatPerson = PublicProfile(id = "", displayName = details.title.ifBlank { "קבוצה" })
+                    activeConversationKind = "group"
+                    activeConversationId = groupId
+                    showConversations = false
+                    showProfile = false
+                    showUpdates = false
+                    showCalls = false
+                    (activity as? com.connect.app.MainActivity)?.consumeGroupInviteIntent()
                 },
                 onOpenConversation = { conversation ->
                     activeChatPerson = PublicProfile(
