@@ -251,7 +251,6 @@ eq("conversation_id", conversation.id)
         val changes: Flow<PostgresAction.Insert> =
             channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
                 table = "messages"
-                filter = "conversation_id=eq.$conversationId"
             }
         try {
             channel.subscribe()
