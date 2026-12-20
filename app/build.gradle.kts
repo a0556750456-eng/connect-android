@@ -14,6 +14,15 @@ val localProperties = Properties().apply {
 val supabaseUrl = localProperties.getProperty("SUPABASE_URL") ?: "https://wayqgxtgcbkarbvfkneh.supabase.co"
 val supabasePublishableKey = localProperties.getProperty("SUPABASE_PUBLISHABLE_KEY") ?: "sb_publishable_vFqVFyT9n_D-ah1E1hD4Jw_WU6DsbHd"
 
+val signingStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+val signingKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+val signingKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+val signingStoreFile = rootProject.file("connect-upload.jks")
+val hasReleaseSigning = signingStorePassword != null &&
+    signingKeyAlias != null &&
+    signingKeyPassword != null &&
+    signingStoreFile.exists()
+
 android {
     namespace = "com.connect.app"
     compileSdk = 35
@@ -26,6 +35,26 @@ android {
         versionName = "0.2.0"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = signingStoreFile
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 
     buildFeatures {
