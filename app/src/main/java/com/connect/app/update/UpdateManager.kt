@@ -54,7 +54,11 @@ object UpdateManager {
         }
     }
 
-    suspend fun downloadAndInstall(activity: ComponentActivity, apkUrl: String) {
+    suspend fun downloadAndInstall(
+        activity: ComponentActivity,
+        apkUrl: String,
+        onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _, _ -> }
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !activity.packageManager.canRequestPackageInstalls()
         ) {
@@ -80,6 +84,7 @@ object UpdateManager {
             .setDestinationInExternalFilesDir(activity, null, "Connect-update.apk")
         val id = manager.enqueue(request)
         val startedAt = System.currentTimeMillis()
+        var lastReportedPercent = -1
 
         while (true) {
             delay(900)
@@ -90,8 +95,16 @@ object UpdateManager {
             val query = DownloadManager.Query().setFilterById(id)
             manager.query(query).use { cursor ->
                 if (!cursor.moveToFirst()) throw IllegalStateException("ההורדה לא נמצאה")
+                val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                val percent = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else -1
+                if (percent >= 0 && percent != lastReportedPercent) {
+                    lastReportedPercent = percent
+                    onProgress(percent, downloaded, total)
+                }
                 when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
+                        onProgress(100, downloaded.coerceAtLeast(total), total)
                         val uri = manager.getUriForDownloadedFile(id)
                             ?: throw IllegalStateException("לא ניתן לפתוח את קובץ העדכון")
                         try {
