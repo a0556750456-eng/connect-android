@@ -127,29 +127,37 @@ fun ConversationsScreen(
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("ההודעות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    Text("השיחות וההודעות שלך", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                FilledTonalButton(onClick = onNewChat, shape = MaterialTheme.shapes.medium) {
-                    Icon(Icons.Filled.AddComment, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("שיחה חדשה", modifier = Modifier.padding(start = 6.dp))
-                }
-                IconButton(onClick = { showCreateGroup = true; groupError = null }) {
-                    Icon(Icons.Filled.Forum, contentDescription = "קבוצה חדשה")
-                }
-                TextButton(onClick = { showJoinInvite = true; joinInviteError = null }) {
-                    Text("הצטרפות")
-                }
-                IconButton(onClick = { refresh() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "רענון שיחות")
+                Text("ההודעות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("השיחות וההודעות שלך", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(
+                        onClick = onNewChat,
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.medium
+                    ) {
+                        Icon(Icons.Filled.AddComment, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text("שיחה חדשה", modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                    }
+                    IconButton(onClick = { showCreateGroup = true; groupError = null }) {
+                        Icon(Icons.Filled.Forum, contentDescription = "קבוצה חדשה")
+                    }
+                    TextButton(onClick = { showJoinInvite = true; joinInviteError = null }) {
+                        Text("הצטרפות", maxLines = 1)
+                    }
+                    IconButton(onClick = { refresh() }) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "רענון שיחות")
+                    }
                 }
             }
 
