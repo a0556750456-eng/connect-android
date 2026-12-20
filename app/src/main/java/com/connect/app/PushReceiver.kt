@@ -1,0 +1,53 @@
+package com.connect.app
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+
+class PushReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val type = intent.getStringExtra("type") ?: return
+        val callId = intent.getStringExtra("call_id")
+        if (type == "call_ended") {
+            if (callId != null) NotificationManagerCompat.from(context).cancel(callId.hashCode())
+            return
+        }
+        if (type != "message" && type != "call") return
+        val isCall = type == "call"
+        val title = intent.getStringExtra("notification_title") ?: if (isCall) "שיחה נכנסת" else "קונקט"
+        val body = intent.getStringExtra("notification_body") ?: if (isCall) "יש לך שיחה נכנסת" else "קיבלת הודעה חדשה"
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("push_type", type)
+            intent.getStringExtra("conversation_id")?.let { putExtra("conversation_id", it) }
+            callId?.let { putExtra("call_id", it) }
+            intent.getStringExtra("caller_id")?.let { putExtra("caller_id", it) }
+            intent.getStringExtra("media_type")?.let { putExtra("media_type", it) }
+        }
+        val requestCode = (callId ?: intent.getStringExtra("conversation_id") ?: type).hashCode()
+        val pendingIntent = PendingIntent.getActivity(
+            context, requestCode, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = NotificationCompat.Builder(context, if (isCall) "connect_calls" else "connect_messages")
+            .setSmallIcon(if (isCall) android.R.drawable.sym_call_incoming else android.R.drawable.sym_action_chat)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(!isCall)
+            .setOngoing(isCall)
+            .setCategory(if (isCall) NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+        try {
+            NotificationManagerCompat.from(context).notify(requestCode, builder.build())
+        } catch (_: SecurityException) {
+            // Notification permission may not have been granted yet.
+        }
+    }
+}
