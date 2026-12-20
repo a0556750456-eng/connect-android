@@ -65,13 +65,10 @@ class StatusRepository {
             limit(100)
         }.decodeList<StatusUpdate>()
 
-        val viewerIds = rows.map { it.id }
-        val viewedIds = if (viewerIds.isEmpty()) emptySet() else {
-            client.postgrest["status_views"].select(columns = Columns.list("status_id")) {
-                filter { eq("viewer_id", userId); isIn("status_id", viewerIds) }
-                limit(200)
-            }.decodeList<Map<String, String>>().mapNotNull { it["status_id"] }.toSet()
-        }
+        val viewedIds = client.postgrest["status_views"].select(columns = Columns.list("status_id", "viewer_id")) {
+            filter { eq("viewer_id", userId) }
+            limit(200)
+        }.decodeList<StatusView>().map { it.statusId }.toSet()
 
         val profiles = rows.map { it.authorId }.distinct().associateWith { id ->
             runCatching {
