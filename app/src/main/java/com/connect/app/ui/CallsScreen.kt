@@ -79,7 +79,7 @@ fun CallsScreen(
     var busy by remember { mutableStateOf(false) }
     var micOn by remember { mutableStateOf(true) }
     var cameraOn by remember { mutableStateOf(true) }
-    var speakerOn by remember { mutableStateOf(true) }
+    var speakerOn by remember { mutableStateOf(false) }
     var remoteReady by remember { mutableStateOf(false) }
     var remoteAnswered by remember { mutableStateOf(false) }
     var localRenderer by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
@@ -119,6 +119,7 @@ fun CallsScreen(
     }
 
     fun createEngine(call: CallSession) {
+        speakerOn = call.mediaType == "video"
         engine = WebRtcCallEngine(context, call.mediaType == "video",
             object : WebRtcCallEngine.Listener {
                 override fun onLocalDescription(type: String, sdp: String) {
@@ -140,18 +141,30 @@ fun CallsScreen(
                     }
                 }
                 override fun onConnectionState(state: PeerConnection.IceConnectionState) {
-                    status = when (state) {
-                        PeerConnection.IceConnectionState.CONNECTED,
-                        PeerConnection.IceConnectionState.COMPLETED -> { remoteAnswered = true; "השיחה מחוברת" }
-                        PeerConnection.IceConnectionState.CHECKING -> "יוצר חיבור..."
-                        PeerConnection.IceConnectionState.DISCONNECTED -> "החיבור נותק זמנית"
-                        PeerConnection.IceConnectionState.FAILED -> { message = "לא נוצר חיבור בין המכשירים. ברשתות סלולריות או מאחורי NAT נדרש שרת TURN; אפשר להגדיר אותו בסודות GitHub של הפרויקט."; "החיבור נכשל — נדרש שרת TURN או בדיקת רשת" }
-                        PeerConnection.IceConnectionState.CLOSED -> "השיחה הסתיימה"
-                        else -> "ממתין לחיבור..."
+                    scope.launch {
+                        status = when (state) {
+                            PeerConnection.IceConnectionState.CONNECTED,
+                            PeerConnection.IceConnectionState.COMPLETED -> {
+                                remoteAnswered = true
+                                "השיחה מחוברת"
+                            }
+                            PeerConnection.IceConnectionState.CHECKING -> "יוצר חיבור..."
+                            PeerConnection.IceConnectionState.DISCONNECTED -> "החיבור נותק זמנית"
+                            PeerConnection.IceConnectionState.FAILED -> {
+                                message = "לא נוצר חיבור בין המכשירים. ייתכן שנדרש שרת TURN או בדיקת רשת."
+                                "החיבור נכשל — בדוק את חיבור הרשת"
+                            }
+                            PeerConnection.IceConnectionState.CLOSED -> "השיחה הסתיימה"
+                            else -> "ממתין לחיבור..."
+                        }
                     }
                 }
-                override fun onRemoteVideoTrack(track: VideoTrack) { remoteReady = true }
-                override fun onError(error: String) { message = friendlyCallError(error, "אירעה תקלה בחיבור השיחה. נסה שוב.") }
+                override fun onRemoteVideoTrack(track: VideoTrack) {
+                    scope.launch { remoteReady = true }
+                }
+                override fun onError(error: String) {
+                    scope.launch { message = friendlyCallError(error, "אירעה תקלה בחיבור השיחה. נסה שוב.") }
+                }
             })
     }
 
@@ -180,8 +193,10 @@ fun CallsScreen(
                 // Prepare the local WebRTC engine before telling the caller we accepted.
                 createEngine(call)
                 check(engine != null) { "לא ניתן לאתחל את מנוע השיחה" }
-                repository.setCallStatus(call.id, "accepted")
+                // Start receiving the caller's SDP/ICE signals before publishing acceptance.
                 active = call
+                incoming = incoming.filterNot { it.id == call.id }
+                repository.setCallStatus(call.id, "accepted")
             } catch (e: Exception) {
                 closeCall()
                 message = if (e.message.orEmpty().contains("Unable to resolve host", ignoreCase = true) || e.message.orEmpty().contains("UnknownHostException", ignoreCase = true)) "אין חיבור לשרת כרגע. בדוק את האינטרנט ונסה שוב." else "לא הצלחנו לענות לשיחה. נסה שוב."
@@ -439,7 +454,7 @@ fun CallsScreen(
                     Text(if (micOn) "השתקה" else "מיקרופון")
                 }
                 OutlinedButton(onClick = { speakerOn = !speakerOn; engine?.setSpeakerEnabled(speakerOn) }) {
-                    Text(if (speakerOn) "רמקול" else "שמע רגיל")
+                    Text(if (speakerOn) "כבה רמקול" else "הפעל רמקול")
                 }
             }
             Button(
