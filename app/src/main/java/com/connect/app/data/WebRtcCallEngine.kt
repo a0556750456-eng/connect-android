@@ -81,12 +81,12 @@ class WebRtcCallEngine(
                 eglBase.eglBaseContext
             )
             videoCapturer!!.initialize(
-                surfaceTextureHelper,
+                surfaceTextureHelper!!,
                 appContext,
                 videoSource!!.capturerObserver
             )
             videoCapturer!!.startCapture(640, 480, 24)
-            localVideoTrack = factory.createVideoTrack("connect-camera", videoSource)
+            localVideoTrack = factory.createVideoTrack("connect-camera", videoSource!!)
         }
 
         val config = PeerConnection.RTCConfiguration(
