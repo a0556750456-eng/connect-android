@@ -403,6 +403,122 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                 modifier = Modifier.padding(innerPadding),
                 onBack = { settingsCategory = null }
             )
+        } else if (showProfile && settingsCategory == "updates") {
+            Surface(
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    TextButton(onClick = { settingsCategory = null }) {
+                        Text("חזרה להגדרות")
+                    }
+                    Text("מרכז העדכונים", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        "כאן בודקים, מורידים ומתקינים עדכונים רשמיים של Connect.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("הגרסה המותקנת", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "לא ידוע",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                checkingUpdate = true
+                                updateMessage = null
+                                availableUpdate = null
+                                try {
+                                    availableUpdate = UpdateManager.checkForUpdate(
+                                        activity ?: throw IllegalStateException("לא ניתן לפתוח את מרכז העדכונים")
+                                    )
+                                    updateMessage = if (availableUpdate == null) "האפליקציה מעודכנת לגרסה האחרונה" else "נמצא עדכון חדש"
+                                } catch (error: Exception) {
+                                    updateMessage = error.message ?: "בדיקת העדכונים נכשלה"
+                                } finally {
+                                    checkingUpdate = false
+                                }
+                            }
+                        },
+                        enabled = !checkingUpdate && !installingUpdate,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (checkingUpdate) CircularProgressIndicator()
+                        else Text("בדיקת עדכונים")
+                    }
+                    availableUpdate?.let { update ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("גרסה חדשה זמינה: ${update.version}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                if (update.notes.isNotBlank()) Text(update.notes.take(1200))
+                                Button(
+                                    enabled = !installingUpdate && !checkingUpdate && activity != null,
+                                    onClick = {
+                                        scope.launch {
+                                            installingUpdate = true
+                                            updateMessage = null
+                                            try {
+                                                downloadProgress = 0
+                                                downloadedBytes = 0L
+                                                totalDownloadBytes = 0L
+                                                UpdateManager.downloadAndInstall(
+                                                    activity ?: throw IllegalStateException("לא ניתן לפתוח את מתקין העדכונים"),
+                                                    update.apkUrl
+                                                ) { percent, downloaded, total ->
+                                                    downloadProgress = percent
+                                                    downloadedBytes = downloaded
+                                                    totalDownloadBytes = total
+                                                }
+                                            } catch (error: Exception) {
+                                                updateMessage = error.message ?: "התקנת העדכון נכשלה"
+                                            } finally {
+                                                installingUpdate = false
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (installingUpdate) CircularProgressIndicator()
+                                    else Text("הורדה והתקנה")
+                                }
+                                if (installingUpdate) {
+                                    LinearProgressIndicator(
+                                        progress = { downloadProgress / 100f },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text("הורדה: $downloadProgress%  (${formatDownloadSize(downloadedBytes)} מתוך ${formatDownloadSize(totalDownloadBytes)})")
+                                }
+                            }
+                        }
+                    }
+                    updateMessage?.let { status ->
+                        Text(
+                            status,
+                            color = if (status.contains("מעודכנת")) MaterialTheme.colorScheme.primary
+                                else if (status.contains("נמצא עדכון")) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
         } else if (showProfile && settingsCategory != null && settingsCategory !in listOf("profile", "account")) {
             PlaceholderSectionScreen(
                 title = when (settingsCategory) {
@@ -472,80 +588,7 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                 Text(if (showProfile) (settingsCategory ?: "הגדרות") else "אנשי קשר", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 if (showProfile) {
                     TextButton(onClick = onSignOut) { Text("התנתקות") }
-                } else {
-                    TextButton(onClick = {
-                        scope.launch {
-                            checkingUpdate = true
-                            updateMessage = null
-                            try {
-                                availableUpdate = UpdateManager.checkForUpdate(activity ?: throw IllegalStateException("לא ניתן לפתוח את מסך העדכונים"))
-                                updateMessage = if (availableUpdate == null) "האפליקציה מעודכנת לגרסה האחרונה" else null
-                            } catch (error: Exception) {
-                                updateMessage = error.message ?: "בדיקת העדכונים נכשלה"
-                            } finally {
-                                checkingUpdate = false
-                            }
-                        }
-                    }, enabled = !checkingUpdate && !installingUpdate) {
-                        Text(if (checkingUpdate) "בודק..." else "עדכונים")
-                    }
                 }
-            }
-
-            if (!showProfile) {
-            availableUpdate?.let { update ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("גרסה חדשה זמינה: ${update.version}", fontWeight = FontWeight.Bold)
-                        if (update.notes.isNotBlank()) Text(update.notes.take(1200))
-                        Button(
-                            enabled = !installingUpdate && !checkingUpdate && activity != null,
-                            onClick = {
-                                scope.launch {
-                                    installingUpdate = true
-                                    updateMessage = null
-                                    try {
-                                        downloadProgress = 0
-                                        downloadedBytes = 0L
-                                        totalDownloadBytes = 0L
-                                        UpdateManager.downloadAndInstall(
-                                            activity ?: throw IllegalStateException("לא ניתן לפתוח את מתקין העדכונים"),
-                                            update.apkUrl
-                                        ) { percent, downloaded, total ->
-                                            downloadProgress = percent
-                                            downloadedBytes = downloaded
-                                            totalDownloadBytes = total
-                                        }
-                                    } catch (error: Exception) {
-                                        updateMessage = error.message ?: "התקנת העדכון נכשלה"
-                                    } finally {
-                                        installingUpdate = false
-                                    }
-                                }
-                            }
-                        ) {
-                            if (installingUpdate) CircularProgressIndicator()
-                            else Text("הורדה והתקנה")
-                        }
-                        if (installingUpdate) {
-                            LinearProgressIndicator(
-                                progress = { downloadProgress / 100f },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Text(
-                                "הורדה: $downloadProgress%  (${formatDownloadSize(downloadedBytes)} מתוך ${formatDownloadSize(totalDownloadBytes)})"
-                            )
-                        }
-                    }
-                }
-            }
-            updateMessage?.let {
-                Text(it, color = if (it.contains("מעודכנת")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-            }
             }
 
             if (showProfile) {
