@@ -358,7 +358,7 @@ fun CallsScreen(
                         enabled = !busy,
                         onClick = { requestAccept(prominentIncomingCall) },
                         modifier = Modifier.weight(1f)
-                    ) { Text("ענה לשיחה") }
+                    ) { Text("ענה") }
                     OutlinedButton(
                         enabled = !busy,
                         onClick = {
@@ -369,7 +369,7 @@ fun CallsScreen(
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("דחה שיחה") }
+                    ) { Text("דחה") }
                 }
             }
         )
@@ -421,7 +421,7 @@ fun CallsScreen(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
                 )
-            ) { Text("ניתוק שיחה") }
+            ) { Text("נתק שיחה") }
         }
     } else if (visible) {
         Column(modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -454,7 +454,7 @@ fun CallsScreen(
                                         runCatching { repository.setCallStatus(call.id, "rejected") }
                                         incoming = incoming.filterNot { it.id == call.id }
                                     }
-                                }) { Text("דחייה") }
+                                }) { Text("דחה") }
                             }
                         }
                     }
