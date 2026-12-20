@@ -53,6 +53,17 @@ begin
     end if;
 
     v_token := pg_catalog.encode(extensions.gen_random_bytes(32), 'hex');
+    if (
+        select pg_catalog.count(*)
+          from private.group_invites i
+         where i.conversation_id = p_conversation_id
+           and i.revoked_at is null
+           and i.expires_at > pg_catalog.now()
+           and i.uses_count < i.max_uses
+    ) >= 5 then
+        raise exception 'אפשר להחזיק עד 5 קישורי הזמנה פעילים לקבוצה';
+    end if;
+
     v_expires_at := pg_catalog.now() + pg_catalog.make_interval(hours => p_expires_in_hours);
 
     insert into private.group_invites(conversation_id, token_hash, created_by, expires_at, max_uses)
@@ -176,7 +187,11 @@ begin
     if v_invite.revoked_at is not null then raise exception 'קישור ההזמנה בוטל'; end if;
     if v_invite.expires_at <= pg_catalog.now() then raise exception 'תוקף קישור ההזמנה פג'; end if;
 
-    select c.kind into v_kind from public.conversations c where c.id = v_invite.conversation_id;
+    -- Serialize joins for this group so simultaneous invite links cannot exceed its 50-member cap.
+    select c.kind into v_kind
+      from public.conversations c
+     where c.id = v_invite.conversation_id
+     for update;
     if v_kind is distinct from 'group' then raise exception 'הקבוצה אינה זמינה'; end if;
 
     if exists (
