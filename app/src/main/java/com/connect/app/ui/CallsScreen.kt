@@ -44,6 +44,7 @@ fun CallsScreen(
     var active by remember { mutableStateOf<CallSession?>(null) }
     var engine by remember { mutableStateOf<WebRtcCallEngine?>(null) }
     var pendingTarget by remember { mutableStateOf<PublicProfile?>(null) }
+    var pendingIncoming by remember { mutableStateOf<CallSession?>(null) }
     var pendingMedia by remember { mutableStateOf("audio") }
     var message by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("ממתין לחיבור...") }
@@ -154,14 +155,17 @@ fun CallsScreen(
         val required = if (pendingMedia == "video")
             listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
         else listOf(Manifest.permission.RECORD_AUDIO)
-        if (target != null && required.all { result[it] == true }) {
-            startOutgoing(target, pendingMedia)
-        } else if (target != null) {
+        val incomingCall = pendingIncoming
+        if (required.all { result[it] == true }) {
+            if (target != null) startOutgoing(target, pendingMedia)
+            else if (incomingCall != null) accept(incomingCall)
+        } else if (target != null || incomingCall != null) {
             message = if (pendingMedia == "video")
                 "כדי לבצע שיחת וידאו צריך לאשר מיקרופון ומצלמה."
             else "כדי לבצע שיחה קולית צריך לאשר גישה למיקרופון."
         }
         pendingTarget = null
+        pendingIncoming = null
     }
 
     fun requestCall(person: PublicProfile, media: String) {
@@ -173,21 +177,33 @@ fun CallsScreen(
         )
     }
 
+    fun requestAccept(call: CallSession) {
+        pendingIncoming = call
+        pendingTarget = null
+        pendingMedia = call.mediaType
+        permissionLauncher.launch(
+            if (call.mediaType == "video") arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+            else arrayOf(Manifest.permission.RECORD_AUDIO)
+        )
+    }
+
     LaunchedEffect(Unit) {
         runCatching { repository.observeIncomingCalls { incoming = it } }
             .onFailure { message = it.message ?: "בדיקת שיחות נכנסות נכשלה" }
     }
 
+    val latestCall by rememberUpdatedState(active)
+    val latestEngine by rememberUpdatedState(engine)
     DisposableEffect(Unit) {
         onDispose {
-            val call = active
+            val call = latestCall
             if (call != null) {
                 scope.launch {
                     runCatching { repository.sendSignal(call, "hangup") }
                     runCatching { repository.setCallStatus(call.id, "ended") }
                 }
             }
-            engine?.close()
+            latestEngine?.close()
         }
     }
 
@@ -305,7 +321,7 @@ fun CallsScreen(
                             Text(caller?.displayName ?: "שיחה נכנסת")
                             Text(if (call.mediaType == "video") "שיחת וידאו" else "שיחה קולית")
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(enabled = !busy, onClick = { accept(call) }) { Text("מענה") }
+                                Button(enabled = !busy, onClick = { requestAccept(call) }) { Text("מענה") }
                                 OutlinedButton(enabled = !busy, onClick = {
                                     scope.launch {
                                         runCatching { repository.sendSignal(call, "reject") }
