@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -115,7 +117,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -303,7 +305,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             when {
                 busy -> CircularProgressIndicator()
                 contacts.isEmpty() -> Text("עדיין אין אנשי קשר. חפש משתמש והוסף אותו לרשימה.")
-                else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                else -> LazyColumn(modifier = Modifier.height(280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(contacts, key = { it.id }) { person ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
