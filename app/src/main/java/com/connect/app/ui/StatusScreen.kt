@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -62,6 +62,7 @@ fun StatusScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var selectedStatus by remember { mutableStateOf<StatusItem?>(null) }
     var forwardingStatus by remember { mutableStateOf<StatusUpdate?>(null) }
+    var showComposer by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
@@ -108,7 +109,7 @@ fun StatusScreen(
     LaunchedEffect(Unit) { refresh() }
 
     Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
@@ -121,56 +122,18 @@ fun StatusScreen(
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("הסטטוס שלך", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(
-                    value = caption,
-                    onValueChange = { caption = it.take(700) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("מה חדש?") },
-                    supportingText = { Text("${caption.length}/700") },
-                    minLines = 2,
-                    maxLines = 4
-                )
-                Button(
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            errorText = null
-                            try {
-                                repository.createTextStatus(caption)
-                                caption = ""
-                                refresh()
-                            } catch (error: Exception) {
-                                errorText = error.message ?: "לא הצלחנו לפרסם סטטוס"
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    },
-                    enabled = !busy && caption.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("פרסום סטטוס טקסט") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = { imagePicker.launch("image/*") },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("הוספת תמונה") }
-                    OutlinedButton(
-                        onClick = { videoPicker.launch("video/*") },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("הוספת סרטון") }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("הסטטוס שלך", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("שתף משהו חדש עם אנשי הקשר", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(
-                    "הסטטוסים זמינים למשך 24 שעות. סטטוס רגיל גלוי לאנשי הקשר שלך; אפשר להעביר סטטוס ישירות לאיש קשר.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                OutlinedButton(onClick = { showComposer = true }, enabled = !busy) {
+                    Text("＋ הוספה")
+                }
             }
         }
 
@@ -189,11 +152,8 @@ fun StatusScreen(
         if (!loading && statuses.isEmpty()) {
             Text("עדיין אין סטטוסים. אפשר לפרסם את הראשון שלך.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(statuses, key = { it.update.id }) { item ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            statuses.forEach { item ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
@@ -249,6 +209,62 @@ fun StatusScreen(
                 }
             }
         }
+    }
+
+    if (showComposer) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showComposer = false },
+            title = { Text("פרסום סטטוס") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = caption,
+                        onValueChange = { caption = it.take(700) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("מה חדש?") },
+                        supportingText = { Text("${caption.length}/700") },
+                        minLines = 2,
+                        maxLines = 4
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { showComposer = false; imagePicker.launch("image/*") },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("תמונה") }
+                        OutlinedButton(
+                            onClick = { showComposer = false; videoPicker.launch("video/*") },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("סרטון") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy && caption.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            errorText = null
+                            try {
+                                repository.createTextStatus(caption)
+                                caption = ""
+                                showComposer = false
+                                refresh()
+                            } catch (error: Exception) {
+                                errorText = error.message ?: "לא הצלחנו לפרסם סטטוס"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { Text("פרסום") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showComposer = false }) { Text("ביטול") }
+            }
+        )
     }
 
     selectedStatus?.let { item ->
