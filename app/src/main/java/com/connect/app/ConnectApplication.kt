@@ -3,6 +3,8 @@ package com.connect.app
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -47,12 +49,16 @@ class ConnectApplication : Application() {
         )
         manager.createNotificationChannel(
             NotificationChannel(
-                "connect_calls",
+                "connect_calls_v2",
                 "שיחות נכנסות",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "התראות על שיחות נכנסות"
+                description = "צלצול לשיחות נכנסות"
                 enableVibration(true)
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build()
+                )
                 setBypassDnd(false)
             }
         )

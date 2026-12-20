@@ -18,6 +18,7 @@ import org.webrtc.PeerConnection
 import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
 import com.connect.app.data.CallRepository
+import com.connect.app.data.CallAudioFeedback
 import com.connect.app.data.CallSession
 import com.connect.app.data.PublicProfile
 import com.connect.app.data.WebRtcCallEngine
@@ -56,6 +57,7 @@ fun CallsScreen(
     var cameraOn by remember { mutableStateOf(true) }
     var speakerOn by remember { mutableStateOf(true) }
     var remoteReady by remember { mutableStateOf(false) }
+    var remoteAnswered by remember { mutableStateOf(false) }
     var localRenderer by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
     var remoteRenderer by remember { mutableStateOf<SurfaceViewRenderer?>(null) }
 
@@ -64,6 +66,7 @@ fun CallsScreen(
         engine = null
         active = null
         remoteReady = false
+        remoteAnswered = false
         localRenderer = null
         remoteRenderer = null
         busy = false
@@ -106,7 +109,7 @@ fun CallsScreen(
                 override fun onConnectionState(state: PeerConnection.IceConnectionState) {
                     status = when (state) {
                         PeerConnection.IceConnectionState.CONNECTED,
-                        PeerConnection.IceConnectionState.COMPLETED -> "השיחה מחוברת"
+                        PeerConnection.IceConnectionState.COMPLETED -> { remoteAnswered = true; "השיחה מחוברת" }
                         PeerConnection.IceConnectionState.CHECKING -> "יוצר חיבור..."
                         PeerConnection.IceConnectionState.DISCONNECTED -> "החיבור נותק זמנית"
                         PeerConnection.IceConnectionState.FAILED -> "לא הצלחנו לחבר בין המכשירים"
@@ -193,6 +196,43 @@ fun CallsScreen(
     LaunchedEffect(Unit) {
         runCatching { repository.observeIncomingCalls { incoming = it } }
             .onFailure { message = it.message ?: "בדיקת שיחות נכנסות נכשלה" }
+    }
+
+
+    // Audible call feedback: ringtone for the receiver and ringback for the caller.
+    val myUserId = repository.currentUserId().orEmpty()
+    DisposableEffect(incoming.isNotEmpty(), active?.id) {
+        if (incoming.isNotEmpty() && active == null) CallAudioFeedback.startIncoming(context)
+        else CallAudioFeedback.stopIncoming()
+        onDispose { CallAudioFeedback.stopIncoming() }
+    }
+    DisposableEffect(active?.id, active?.callerId, remoteAnswered) {
+        val isOutgoingRinging = active != null && active?.callerId == myUserId && !remoteAnswered
+        if (isOutgoingRinging) CallAudioFeedback.startOutgoing()
+        else CallAudioFeedback.stopOutgoing()
+        onDispose { CallAudioFeedback.stopOutgoing() }
+    }
+
+    // The callee marks the session accepted; poll its state so the caller stops ringback.
+    LaunchedEffect(active?.id, active?.callerId) {
+        val call = active ?: return@LaunchedEffect
+        if (call.callerId != myUserId) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(1200)
+            val latest = runCatching { repository.getCall(call.id) }.getOrNull() ?: continue
+            when (latest.status) {
+                "accepted" -> {
+                    remoteAnswered = true
+                    status = "הצד השני ענה, מחבר..."
+                    break
+                }
+                "rejected", "busy", "cancelled", "ended", "missed" -> {
+                    status = "השיחה לא נענתה"
+                    closeCall()
+                    break
+                }
+            }
+        }
     }
 
     val latestCall by rememberUpdatedState(active)
