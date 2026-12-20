@@ -252,7 +252,9 @@ fun ChatScreen(
                         .takeLast(150)
                 }
                 messages = merged
-                messageCache.write(myUserId, conversationId, merged)
+                if (merged != current) {
+                    messageCache.write(myUserId, conversationId, merged)
+                }
                 if (refreshExtras) {
                     groupPolls = if (isGroup) chatRepository.loadGroupPolls(conversationId) else emptyList()
                     chatRepository.markConversationRead(conversationId)
