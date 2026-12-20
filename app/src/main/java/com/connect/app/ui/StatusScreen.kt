@@ -74,6 +74,8 @@ fun StatusScreen(
 ) {
     val context = LocalContext.current
     val repository = remember { StatusRepository() }
+    val peopleRepository = remember { PeopleRepository() }
+    val currentUserId = remember { repository.currentUserId() }
     val scope = rememberCoroutineScope()
     var statuses by remember { mutableStateOf<List<StatusItem>>(emptyList()) }
     var caption by remember { mutableStateOf("") }
@@ -172,7 +174,6 @@ fun StatusScreen(
             ) { CircularProgressIndicator(modifier = Modifier.size(22.dp)) }
         }
 
-        val currentUserId = remember { repository.currentUserId() }
         val groupedStatuses = statuses
             .groupBy { it.update.authorId }
             .map { (_, items) -> items.sortedBy { it.update.createdAt } }
@@ -209,7 +210,7 @@ fun StatusScreen(
                         ).padding(4.dp)
                     ) {
                         val avatar = remember(author?.avatarPath) {
-                            PeopleRepository().avatarUrl(author?.avatarPath)
+                            peopleRepository.avatarUrl(author?.avatarPath)
                         }
                         if (avatar != null) {
                             AsyncImage(
@@ -382,7 +383,7 @@ fun StatusScreen(
                     modifier = Modifier.fillMaxSize().background(Color.Black)
                 ) {
                     val avatar = remember(item.author?.avatarPath) {
-                        PeopleRepository().avatarUrl(item.author?.avatarPath)
+                        peopleRepository.avatarUrl(item.author?.avatarPath)
                     }
                     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 16.dp)) {
                         Row(
