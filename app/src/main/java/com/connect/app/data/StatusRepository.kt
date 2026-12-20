@@ -47,6 +47,12 @@ private data class NewStatusUpdate(
 )
 
 @Serializable
+private data class MutedStatusAuthor(
+    @SerialName("owner_id") val ownerId: String,
+    @SerialName("muted_user_id") val mutedUserId: String
+)
+
+@Serializable
 private data class StatusView(
     @SerialName("status_id") val statusId: String = "",
     @SerialName("viewer_id") val viewerId: String = ""
@@ -61,13 +67,14 @@ class StatusRepository {
 
     suspend fun loadStatuses(): List<StatusItem> {
         val now = Instant.now().toString()
+        val mutedAuthorIds = loadMutedAuthorIds()
         val rows = client.postgrest["status_updates"].select(
             columns = Columns.list("id, author_id, text_content, media_type, media_path, created_at, expires_at, recipient_id, forwarded_from_id")
         ) {
             filter { gt("expires_at", now) }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(100)
-        }.decodeList<StatusUpdate>()
+        }.decodeList<StatusUpdate>().filter { it.authorId == userId || it.authorId !in mutedAuthorIds }
 
         val viewedIds = client.postgrest["status_views"].select(columns = Columns.list("status_id", "viewer_id")) {
             filter { eq("viewer_id", userId) }
@@ -200,6 +207,28 @@ class StatusRepository {
             recipientId = recipientId,
             forwardedFromId = status.id
         )
+    }
+
+    suspend fun loadMutedAuthorIds(): Set<String> = client.postgrest["muted_status_authors"]
+        .select(columns = Columns.list("muted_user_id")) {
+            filter { eq("owner_id", userId) }
+            limit(500)
+        }.decodeList<MutedStatusAuthor>().map { it.mutedUserId }.toSet()
+
+    suspend fun muteAuthor(authorId: String) {
+        require(authorId != userId) { "אי אפשר להשתיק את עצמך" }
+        val alreadyMuted = authorId in loadMutedAuthorIds()
+        if (!alreadyMuted) {
+            client.postgrest["muted_status_authors"].insert(
+                MutedStatusAuthor(ownerId = userId, mutedUserId = authorId)
+            )
+        }
+    }
+
+    suspend fun unmuteAuthor(authorId: String) {
+        client.postgrest["muted_status_authors"].delete {
+            filter { eq("owner_id", userId); eq("muted_user_id", authorId) }
+        }
     }
 
     suspend fun markViewed(statusId: String) {
