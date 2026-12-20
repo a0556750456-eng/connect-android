@@ -23,6 +23,7 @@ import com.connect.app.data.PublicProfile
 import com.connect.app.data.WebRtcCallEngine
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -175,6 +176,19 @@ fun CallsScreen(
     LaunchedEffect(Unit) {
         runCatching { repository.observeIncomingCalls { incoming = it } }
             .onFailure { message = it.message ?: "בדיקת שיחות נכנסות נכשלה" }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val call = active
+            if (call != null) {
+                scope.launch {
+                    runCatching { repository.sendSignal(call, "hangup") }
+                    runCatching { repository.setCallStatus(call.id, "ended") }
+                }
+            }
+            engine?.close()
+        }
     }
 
     LaunchedEffect(active?.id, engine) {
