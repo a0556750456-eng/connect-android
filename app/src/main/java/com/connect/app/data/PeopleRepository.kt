@@ -34,6 +34,27 @@ class PeopleRepository {
         }.decodeList<PublicProfile>().firstOrNull()
     }
 
+    suspend fun updateMyProfile(displayName: String, username: String, bio: String) {
+        val userId = currentUserId() ?: error("צריך להתחבר מחדש לחשבון")
+        val cleanName = displayName.trim()
+        val cleanUsername = username.trim().removePrefix("@").lowercase()
+        val cleanBio = bio.trim()
+
+        require(cleanName.length in 1..40) { "השם לתצוגה חייב להכיל 1–40 תווים." }
+        require(cleanUsername.matches(Regex("^[a-zA-Z0-9_]{3,24}$"))) {
+            "שם המשתמש חייב להכיל 3–24 תווים באנגלית, מספרים או קו תחתון."
+        }
+        require(cleanBio.length <= 160) { "האודות יכולים להכיל עד 160 תווים." }
+
+        client.postgrest["profiles"].update({
+            set("display_name", cleanName)
+            set("username", cleanUsername)
+            set("bio", cleanBio)
+        }) {
+            eq("id", userId)
+        }
+    }
+
     suspend fun searchPeople(term: String): List<PublicProfile> {
         val query = term.trim()
         if (query.length < 2) return emptyList()
