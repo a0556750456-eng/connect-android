@@ -4,6 +4,7 @@ import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.storage.storage
 import io.github.jan.supabase.realtime.PostgresAction
@@ -248,7 +249,7 @@ eq("conversation_id", conversation.id)
     }
 
     suspend fun observeNewMessages(conversationId: String, onChange: suspend () -> Unit) {
-        val channel = client.realtime.channel("chat-$conversationId")
+        val channel = client.realtime.channel("chat-$conversationId") {}
         val changes: Flow<PostgresAction.Insert> =
             channel.postgresChangeFlow(schema = "public")
         try {
