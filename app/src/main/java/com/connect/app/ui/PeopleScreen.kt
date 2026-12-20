@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.connect.app.data.PeopleRepository
+import com.connect.app.PushTokenSync
+import com.connect.app.MainActivity
 import com.connect.app.data.AuthRepository
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.CallRepository
@@ -188,6 +190,41 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { refresh() }
+
+    // FCM token registration is lightweight and runs only when the app is visible.
+    LaunchedEffect(appResumed) {
+        if (appResumed) PushTokenSync.sync(context)
+    }
+
+    val pendingPushIntent = (activity as? MainActivity)?.pendingPushIntent
+    LaunchedEffect(pendingPushIntent) {
+        if (pendingPushIntent != null) {
+            when (pendingPushIntent.getStringExtra("push_type")) {
+                "message" -> {
+                    val conversationId = pendingPushIntent.getStringExtra("conversation_id")
+                    if (!conversationId.isNullOrBlank()) {
+                        activeChatPerson = PublicProfile(id = "", displayName = "שיחה")
+                        activeConversationId = conversationId
+                        selectedContact = null
+                        showCalls = false
+                        showConversations = false
+                        showProfile = false
+                        showUpdates = false
+                    }
+                }
+                "call" -> {
+                    callTarget = null
+                    activeConversationId = null
+                    selectedContact = null
+                    showCalls = true
+                    showConversations = false
+                    showProfile = false
+                    showUpdates = false
+                }
+            }
+            (activity as? MainActivity)?.consumePushIntent()
+        }
+    }
 
     // Keep call signaling connected only while the app is visible.
     // This releases the realtime socket in the background to reduce battery use.
