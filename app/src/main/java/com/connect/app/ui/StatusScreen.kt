@@ -71,6 +71,7 @@ fun StatusScreen(
     val currentUserId = remember { repository.currentUserId() }
     val scope = rememberCoroutineScope()
     var statuses by remember { mutableStateOf<List<StatusItem>>(emptyList()) }
+    var myProfile by remember { mutableStateOf<PublicProfile?>(null) }
     var caption by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
@@ -143,7 +144,10 @@ fun StatusScreen(
         if (uri != null) publishMedia(uri)
     }
 
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(Unit) {
+        refresh()
+        myProfile = runCatching { peopleRepository.myProfile() }.getOrNull()
+    }
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -245,13 +249,38 @@ fun StatusScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        modifier = Modifier.size(68.dp).border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text("+", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                    Box(modifier = Modifier.size(68.dp)) {
+                        val myAvatar = remember(myProfile?.avatarPath) {
+                            peopleRepository.avatarUrl(myProfile?.avatarPath)
+                        }
+                        if (myAvatar != null) {
+                            AsyncImage(
+                                model = myAvatar,
+                                contentDescription = "תמונת הפרופיל שלי",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                    .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Surface(
+                                modifier = Modifier.fillMaxSize().border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(myProfile?.displayName?.take(1) ?: "+", style = MaterialTheme.typography.headlineMedium)
+                                }
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.size(22.dp).align(Alignment.BottomEnd)
+                                .border(1.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("+", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                     Text("הסטטוס שלי", maxLines = 1, style = MaterialTheme.typography.labelSmall)
