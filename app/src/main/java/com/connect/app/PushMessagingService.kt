@@ -46,7 +46,7 @@ class PushMessagingService : FirebaseMessagingService() {
         val notificationId = requestCode
         val builder = NotificationCompat.Builder(
             this,
-            if (isCall) "connect_calls" else "connect_messages"
+            if (isCall) "connect_calls_v2" else "connect_messages"
         )
             .setSmallIcon(if (isCall) android.R.drawable.sym_call_incoming else android.R.drawable.sym_action_chat)
             .setContentTitle(title)
