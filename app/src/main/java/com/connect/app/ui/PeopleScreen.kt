@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -117,7 +118,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -208,7 +209,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             )
             OutlinedTextField(
                 value = username,
-                onValueChange = { username = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' }.lowercase() },
+                onValueChange = { value -> username = value.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_' }.lowercase() },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text("שם משתמש") },
@@ -219,6 +220,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 onValueChange = { bio = it.take(160) },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
+                maxLines = 4,
+                supportingText = { Text("${bio.length}/160") },
                 label = { Text("אודות") }
             )
             Button(
