@@ -36,8 +36,14 @@ object PushTokenSync {
                 Log.w(TAG, "Pushy registration skipped: an Activity context is required for Android notification permission handling")
             } else {
                 runCatching {
+                    val preferences = activityContext.getSharedPreferences("connect_push_tokens", Context.MODE_PRIVATE)
+                    val previousToken = preferences.getString("pushy_token", null)
+                    if (!previousToken.isNullOrBlank()) {
+                        runCatching { PushTokenRepository().unregisterPushyDevice(previousToken) }
+                    }
                     val token = withContext(Dispatchers.IO) { Pushy.register(activityContext) }
                     PushTokenRepository().registerPushyDevice(token)
+                    preferences.edit().putString("pushy_token", token).apply()
                     Log.i(TAG, "Pushy device token registered with Connect")
                 }.onFailure {
                     Log.e(TAG, "Pushy registration or account sync failed", it)
