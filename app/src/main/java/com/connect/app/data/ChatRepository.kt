@@ -15,6 +15,8 @@ import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 
 @Serializable
@@ -62,7 +64,8 @@ private data class ConversationMemberRow(
 private data class ConversationRow(
     val id: String,
     val kind: String,
-    val title: String? = null
+    val title: String? = null,
+    val description: String? = null
 )
 
 @Serializable
@@ -82,7 +85,8 @@ data class ConversationSummary(
     val username: String?,
     val lastMessage: String,
     val lastMessageAt: String?,
-    val unreadCount: Int = 0
+    val unreadCount: Int = 0,
+    val kind: String = "direct"
 )
 
 class ChatRepository {
@@ -100,6 +104,24 @@ class ChatRepository {
         ).decodeAs<String>()
     }
 
+    suspend fun createGroupConversation(title: String, description: String, memberIds: List<String>): String {
+        val cleanTitle = title.trim()
+        require(cleanTitle.length in 1..60) { "שם הקבוצה חייב להכיל 1 עד 60 תווים" }
+        require(description.trim().length <= 250) { "תיאור הקבוצה ארוך מדי" }
+        require(memberIds.isNotEmpty()) { "צריך לבחור לפחות איש קשר אחד לקבוצה" }
+        require(memberIds.size <= 49) { "אפשר לצרף עד 49 משתתפים לקבוצה" }
+        return client.postgrest.rpc(
+            function = "create_group_conversation",
+            parameters = buildJsonObject {
+                put("p_title", cleanTitle)
+                put("p_description", description.trim())
+                put("p_member_ids", buildJsonArray {
+                    memberIds.distinct().forEach { add(JsonPrimitive(it)) }
+                })
+            }
+        ).decodeAs<String>()
+    }
+
     suspend fun loadConversations(): List<ConversationSummary> {
         val userId = currentUserId()
         val memberships = client.postgrest["conversation_members"].select(
@@ -114,7 +136,7 @@ class ChatRepository {
         return memberships.mapNotNull { membership ->
             runCatching {
                 val conversation = client.postgrest["conversations"].select(
-                    columns = Columns.list("id, kind, title")
+                    columns = Columns.list("id, kind, title, description")
                 ) {
                     filter {
 eq("id", membership.conversationId)
@@ -122,26 +144,34 @@ eq("id", membership.conversationId)
                     limit(1)
                 }.decodeList<ConversationRow>().firstOrNull() ?: return@runCatching null
 
-                if (conversation.kind != "direct") return@runCatching null
-
-                val otherMember = client.postgrest["conversation_members"].select(
-                    columns = Columns.list("conversation_id, user_id")
-                ) {
-                    filter {
-eq("conversation_id", conversation.id)
+                val displayName: String
+                val username: String?
+                if (conversation.kind == "group") {
+                    displayName = conversation.title?.takeIf { it.isNotBlank() } ?: "קבוצה"
+                    username = null
+                } else {
+                    if (conversation.kind != "direct") return@runCatching null
+                    val otherMember = client.postgrest["conversation_members"].select(
+                        columns = Columns.list("conversation_id, user_id")
+                    ) {
+                        filter {
+                            eq("conversation_id", conversation.id)
                             neq("user_id", userId)
-                    }
-                    limit(1)
-                }.decodeList<ConversationMemberRow>().firstOrNull() ?: return@runCatching null
+                        }
+                        limit(1)
+                    }.decodeList<ConversationMemberRow>().firstOrNull() ?: return@runCatching null
 
-                val person = client.postgrest["profiles"].select(
-                    columns = Columns.list("id, username, display_name, bio, avatar_path")
-                ) {
-                    filter {
-eq("id", otherMember.userId)
-                    }
-                    limit(1)
-                }.decodeList<PublicProfile>().firstOrNull() ?: return@runCatching null
+                    val person = client.postgrest["profiles"].select(
+                        columns = Columns.list("id, username, display_name, bio, avatar_path")
+                    ) {
+                        filter {
+                            eq("id", otherMember.userId)
+                        }
+                        limit(1)
+                    }.decodeList<PublicProfile>().firstOrNull() ?: return@runCatching null
+                    displayName = person.displayName.ifBlank { "משתמש Connect" }
+                    username = person.username
+                }
 
                 val retentionCutoff = Instant.now().minusSeconds(48 * 60 * 60).toString()
                 val latest = client.postgrest["messages"].select(
@@ -182,11 +212,12 @@ eq("id", otherMember.userId)
 
                 ConversationSummary(
                     conversationId = conversation.id,
-                    displayName = person.displayName.ifBlank { "משתמש Connect" },
-                    username = person.username,
+                    displayName = displayName,
+                    username = username,
                     lastMessage = latest?.body ?: "עדיין אין הודעות",
                     lastMessageAt = latest?.createdAt,
-                    unreadCount = unread
+                    unreadCount = unread,
+                    kind = conversation.kind
                 )
             }.getOrNull()
         }.sortedByDescending { it.lastMessageAt.orEmpty() }
