@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,6 +64,9 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var showConversations by remember { mutableStateOf(false) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var installingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0) }
+    var downloadedBytes by remember { mutableStateOf(0L) }
+    var totalDownloadBytes by remember { mutableStateOf(0L) }
     var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
     val activity = LocalContext.current as? ComponentActivity
@@ -163,10 +167,17 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                                     installingUpdate = true
                                     updateMessage = null
                                     try {
+                                        downloadProgress = 0
+                                        downloadedBytes = 0L
+                                        totalDownloadBytes = 0L
                                         UpdateManager.downloadAndInstall(
                                             activity ?: throw IllegalStateException("לא ניתן לפתוח את מתקין העדכונים"),
                                             update.apkUrl
-                                        )
+                                        ) { percent, downloaded, total ->
+                                            downloadProgress = percent
+                                            downloadedBytes = downloaded
+                                            totalDownloadBytes = total
+                                        }
                                     } catch (error: Exception) {
                                         updateMessage = error.message ?: "התקנת העדכון נכשלה"
                                     } finally {
@@ -177,6 +188,15 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                         ) {
                             if (installingUpdate) CircularProgressIndicator()
                             else Text("הורדה והתקנה")
+                        }
+                        if (installingUpdate) {
+                            LinearProgressIndicator(
+                                progress = { downloadProgress / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                "הורדה: $downloadProgress%  (${formatDownloadSize(downloadedBytes)} מתוך ${formatDownloadSize(totalDownloadBytes)})"
+                            )
                         }
                     }
                 }
@@ -378,4 +398,9 @@ private fun PersonRow(person: PublicProfile, actionLabel: String, onAction: () -
             TextButton(onClick = onAction) { Text(actionLabel) }
         }
     }
+}
+
+private fun formatDownloadSize(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return String.format(java.util.Locale.US, "%.1f MB", mb)
 }
