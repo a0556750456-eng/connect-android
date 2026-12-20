@@ -563,6 +563,11 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             ConversationsScreen(
                 chatRepository = chatRepository,
+                contacts = contacts,
+                onGroupCreated = { id, title ->
+                    activeChatPerson = PublicProfile(id = "", displayName = title)
+                    activeConversationId = id
+                },
                 onOpenConversation = { conversation ->
                     activeChatPerson = PublicProfile(
                         id = "",
