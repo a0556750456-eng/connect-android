@@ -37,7 +37,7 @@ class PushReceiver : BroadcastReceiver() {
             context, requestCode, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = NotificationCompat.Builder(context, if (isCall) "connect_calls" else "connect_messages")
+        val builder = NotificationCompat.Builder(context, if (isCall) "connect_calls_v2" else "connect_messages")
             .setSmallIcon(if (isCall) android.R.drawable.sym_call_incoming else android.R.drawable.sym_action_chat)
             .setContentTitle(title)
             .setContentText(body)
@@ -64,8 +64,15 @@ class PushReceiver : BroadcastReceiver() {
             "connect_messages", "הודעות", NotificationManager.IMPORTANCE_HIGH
         ).apply { description = "התראות על הודעות חדשות" }
         val calls = NotificationChannel(
-            "connect_calls", "שיחות", NotificationManager.IMPORTANCE_HIGH
-        ).apply { description = "התראות על שיחות נכנסות" }
+            "connect_calls_v2", "שיחות", NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "צלצול לשיחות נכנסות"
+            enableVibration(true)
+            setSound(
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE),
+                android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build()
+            )
+        }
         manager.createNotificationChannels(listOf(messages, calls))
     }
 }
