@@ -101,6 +101,7 @@ dependencies {
     implementation("io.github.webrtc-sdk:android:150.7871.10")
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-messaging")
+    implementation("me.pushy:sdk:1.0.129")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
