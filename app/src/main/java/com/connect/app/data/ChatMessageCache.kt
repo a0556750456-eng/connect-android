@@ -34,9 +34,11 @@ class ChatMessageCache(context: Context) {
             runCatching {
                 val envelope = json.decodeFromString<Envelope>(AtomicFile(file).readFully().decodeToString())
                 val cutoff = Instant.now().minusSeconds(48 * 60 * 60)
-                envelope.messages.filter { message ->
+                val fresh = envelope.messages.filter { message ->
                     runCatching { Instant.parse(message.createdAt).isAfter(cutoff) }.getOrDefault(false)
                 }.takeLast(MAX_MESSAGES)
+                if (fresh.isEmpty()) file.delete()
+                fresh
             }.getOrElse {
                 file.delete()
                 emptyList()
