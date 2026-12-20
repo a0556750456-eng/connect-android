@@ -154,6 +154,11 @@ fun PeopleScreen(onSignOut: () -> Unit) {
         settingsCategory = null
     }
 
+    BackHandler(enabled = activeConversationId != null) {
+        activeConversationId = null
+        activeChatPerson = null
+    }
+
     LaunchedEffect(Unit) { refresh() }
 
     activeConversationId?.let { conversationId ->
