@@ -52,10 +52,17 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var passwordRecoveryRequested by mutableStateOf(false)
+    var pendingPushIntent by mutableStateOf<Intent?>(null)
+        private set
+
+    fun consumePushIntent() {
+        pendingPushIntent = null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleAuthDeepLink(intent)
+        pendingPushIntent = intent.takeIf { it.getStringExtra("push_type") != null }
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MaterialTheme {
@@ -72,6 +79,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleAuthDeepLink(intent)
+        pendingPushIntent = intent.takeIf { it.getStringExtra("push_type") != null }
     }
 
     private fun handleAuthDeepLink(intent: Intent) {
