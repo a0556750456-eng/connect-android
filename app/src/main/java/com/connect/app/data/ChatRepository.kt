@@ -247,17 +247,14 @@ eq("conversation_id", conversation.id)
     }
 
     suspend fun observeNewMessages(conversationId: String, onChange: suspend () -> Unit) {
-        val channel = client.realtime.createChannel("chat-$conversationId") {}
+        val channel = client.realtime.channel("chat-$conversationId")
         val changes: Flow<PostgresAction.Insert> =
-            channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
-                table = "messages"
-            }
+            channel.postgresChangeFlow(schema = "public")
         try {
-            client.realtime.connect()
-            channel.join(blockUntilJoined = true)
+            channel.subscribe()
             changes.collect { onChange() }
         } finally {
-            channel.leave()
+            channel.unsubscribe()
         }
     }
 }
