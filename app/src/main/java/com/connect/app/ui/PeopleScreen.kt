@@ -1,6 +1,7 @@
 package com.connect.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -180,6 +181,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
         }
     ) { innerPadding ->
         if (showConversations) {
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             ConversationsScreen(
                 chatRepository = chatRepository,
                 onOpenConversation = { conversation ->
@@ -190,8 +192,9 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     )
                     activeConversationId = conversation.conversationId
                 },
-                onBack = { showConversations = false }
+                onBack = { }
             )
+            }
         } else {
     Surface(
         modifier = Modifier.fillMaxSize().padding(innerPadding),
@@ -645,6 +648,12 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                AsyncImage(
+                                    model = repository.avatarUrl(person.avatarPath),
+                                    contentDescription = "תמונת פרופיל",
+                                    modifier = Modifier.size(48.dp).clip(CircleShape),
+                                    contentScale = ContentScale.Crop
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(person.displayName.ifBlank { "משתמש Connect" }, fontWeight = FontWeight.SemiBold)
                                     Text(person.username?.let { "@$it" } ?: "ללא שם משתמש", style = MaterialTheme.typography.bodySmall)
