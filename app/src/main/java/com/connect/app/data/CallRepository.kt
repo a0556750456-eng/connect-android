@@ -8,6 +8,7 @@ import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -185,7 +186,7 @@ class CallRepository {
         try {
             channel.subscribe()
             onCallsChanged(incomingCalls())
-            kotlinx.coroutines.flow.merge(inserts, updates).collect {
+            kotlinx.coroutines.flow.merge(inserts.map { Unit }, updates.map { Unit }).collect {
                 onCallsChanged(incomingCalls())
             }
         } finally {
