@@ -53,6 +53,8 @@ import com.connect.app.data.ConversationSummary
 import com.connect.app.update.AppUpdate
 import com.connect.app.update.UpdateManager
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 @Composable
 fun PeopleScreen(onSignOut: () -> Unit) {
@@ -112,8 +114,9 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 avatarMessage = null
                 try {
                     val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: error("לא ניתן לקרוא את התמונה")
+                    val bytes = context.contentResolver.openInputStream(uri)?.use {
+                        readLimitedBytes(it, 5 * 1024 * 1024)
+                    } ?: error("לא ניתן לקרוא את התמונה")
                     repository.uploadMyAvatar(bytes, mime)
                     profile = repository.myProfile()
                     avatarMessage = "תמונת הפרופיל עודכנה"
@@ -810,4 +813,21 @@ private fun PersonRow(person: PublicProfile, actionLabel: String, onAction: () -
 private fun formatDownloadSize(bytes: Long): String {
     val mb = bytes / (1024.0 * 1024.0)
     return String.format(java.util.Locale.US, "%.1f MB", mb)
+}
+
+private fun readLimitedBytes(input: InputStream, maxBytes: Int): ByteArray {
+    val output = ByteArrayOutputStream(minOf(maxBytes, 8192))
+    val buffer = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        if (count == 0) continue
+        require(count <= maxBytes - total) {
+            if (maxBytes <= 5 * 1024 * 1024) "התמונה חייבת להיות עד 5MB" else "הקובץ גדול מדי"
+        }
+        total += count
+        output.write(buffer, 0, count)
+    }
+    return output.toByteArray()
 }
