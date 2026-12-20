@@ -374,8 +374,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
         if (showUpdates) {
             PlaceholderSectionScreen(
                 title = "עדכונים",
-                subtitle = "מקום לעדכוני סטטוס, תמונות וסרטונים מהאנשים שלך.",
-                sections = listOf("הסטטוס שלי", "עדכונים אחרונים", "עדכונים שהשתקת"),
+                subtitle = "עדכוני סטטוס עדיין אינם זמינים. לא מוצגים כאן פריטים מדומים.",
+                sections = listOf("פרסום סטטוס — עדיין לא זמין", "צפייה בעדכונים — עדיין לא זמין", "ניהול עדכונים — עדיין לא זמין"),
                 modifier = Modifier.padding(innerPadding)
             )
         } else if (showCalls) {
@@ -417,8 +417,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     "notifications" -> listOf("התראות הודעות", "צלילים", "התראות שיחות")
                     "storage" -> listOf("שימוש באחסון", "הורדת מדיה", "שימוש בנתונים")
                     "appearance" -> listOf("שפת האפליקציה", "מצב בהיר או כהה", "גודל טקסט")
-                    "devices" -> listOf("המכשירים שלי", "חיבור מכשיר חדש", "יציאה מכל המכשירים")
-                    "help" -> listOf("מרכז עזרה", "דיווח על בעיה", "מידע על Connect")
+                    "devices" -> listOf("רשימת מכשירים מקושרים — עדיין לא זמינה", "קישור מכשיר חדש — עדיין לא זמין", "ניתוק מכשירים מרחוק — עדיין לא זמין")
+                    "help" -> listOf("מרכז עזרה — עדיין לא זמין", "דיווח על בעיה", "מידע על Connect")
                     else -> listOf("הגדרות כלליות", "אפשרויות נוספות")
                 },
                 modifier = Modifier.padding(innerPadding),
