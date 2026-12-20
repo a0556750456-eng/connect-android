@@ -10,6 +10,8 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -198,6 +200,24 @@ fun ChatScreen(
                             ) {
                                 Column(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 9.dp)) {
                                     if (message.mediaPath != null) {
+                                        if (message.messageType == "image") {
+                                            var imageUrl by remember(message.id) { mutableStateOf<String?>(null) }
+                                            LaunchedEffect(message.id, message.mediaPath) {
+                                                imageUrl = runCatching {
+                                                    chatRepository.createAttachmentUrl(message.mediaPath)
+                                                }.getOrNull()
+                                            }
+                                            if (imageUrl != null) {
+                                                AsyncImage(
+                                                    model = imageUrl,
+                                                    contentDescription = message.body.ifBlank { "תמונה שנשלחה" },
+                                                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+                                                    contentScale = ContentScale.Fit
+                                                )
+                                            } else {
+                                                Text("טוען תמונה...")
+                                            }
+                                        }
                                         Text(
                                             (if (message.messageType == "image") "תמונה: " else "קובץ: ") + message.body,
                                             color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
@@ -211,7 +231,7 @@ fun ChatScreen(
                                                     errorText = error.message ?: "לא ניתן לפתוח את הקובץ"
                                                 }
                                             }
-                                        }) { Text("פתיחת קובץ") }
+                                        }) { Text(if (message.messageType == "image") "פתיחת תמונה" else "פתיחת קובץ") }
                                     } else {
                                         Text(message.body, color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -265,8 +285,11 @@ fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                TextButton(enabled = !uploading && !sending, onClick = { attachmentPicker.launch(arrayOf("image/*")) }) {
+                    Text(if (uploading) "מעלה..." else "תמונה")
+                }
                 TextButton(enabled = !uploading && !sending, onClick = { attachmentPicker.launch(arrayOf("*/*")) }) {
-                    Text(if (uploading) "מעלה..." else "קובץ")
+                    Text("קובץ")
                 }
                 OutlinedTextField(
                     value = draft,
