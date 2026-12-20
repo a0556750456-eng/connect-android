@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.connect.app.data.PeopleRepository
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.PublicProfile
+import com.connect.app.data.ConversationSummary
 import kotlinx.coroutines.launch
 
 @Composable
@@ -52,6 +53,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var activeConversationId by remember { mutableStateOf<String?>(null) }
     var activeChatPerson by remember { mutableStateOf<PublicProfile?>(null) }
     var openingChat by remember { mutableStateOf(false) }
+    var showConversations by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
@@ -85,6 +87,23 @@ fun PeopleScreen(onSignOut: () -> Unit) {
         return
     }
 
+    if (showConversations) {
+        ConversationsScreen(
+            chatRepository = chatRepository,
+            onOpenConversation = { conversation ->
+                activeChatPerson = PublicProfile(
+                    id = "",
+                    displayName = conversation.displayName,
+                    username = conversation.username
+                )
+                activeConversationId = conversation.conversationId
+                showConversations = false
+            },
+            onBack = { showConversations = false }
+        )
+        return
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -96,6 +115,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("האנשים שלי", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { showConversations = true }) { Text("שיחות") }
                 TextButton(onClick = onSignOut) { Text("התנתקות") }
             }
 
