@@ -4,18 +4,36 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.functions.functions
+import io.github.jan.supabase.postgrest.query.Columns
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+@Serializable
+private data class UsernameLookup(val username: String? = null)
+
 class AuthRepository {
     private val auth get() = SupabaseProvider.client.auth
+    private val client get() = SupabaseProvider.client
 
-    suspend fun signUp(displayName: String, email: String, password: String) {
+    suspend fun signUp(displayName: String, username: String, email: String, password: String) {
+        val cleanUsername = username.trim().removePrefix("@").lowercase()
+        require(cleanUsername.matches(Regex("^[a-z0-9_]{3,24}$"))) {
+            "שם המשתמש חייב להכיל 3–24 תווים באנגלית, מספרים או קו תחתון."
+        }
+
+        val existing = client.postgrest["profiles"].select(columns = Columns.list("username")) {
+            filter { ilike("username", cleanUsername) }
+            limit(1)
+        }.decodeList<UsernameLookup>()
+        require(existing.isEmpty()) { "שם המשתמש כבר תפוס. בחר שם משתמש אחר." }
+
         auth.signUpWith(Email) {
             this.email = email.trim()
             this.password = password
             data = buildJsonObject {
                 put("display_name", displayName.trim())
+                put("username", cleanUsername)
             }
         }
     }
