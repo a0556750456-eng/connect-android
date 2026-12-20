@@ -1,6 +1,12 @@
 package com.connect.app.ui
 
+import android.Manifest
 import android.content.ClipData
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.ClipboardManager
@@ -42,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
@@ -60,6 +67,11 @@ import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatMessage
 import com.connect.app.data.ChatRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -104,6 +116,8 @@ fun ChatScreen(
     var sending by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
     var pendingAttachment by remember(conversationId) { mutableStateOf<PendingChatAttachment?>(null) }
+    var pendingLocationAction by remember { mutableStateOf("single") }
+    var liveLocationJob by remember { mutableStateOf<Job?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var otherMemberLastReadAt by remember(conversationId) { mutableStateOf<String?>(null) }
     var showConversationDetails by remember { mutableStateOf(false) }
@@ -154,6 +168,102 @@ fun ChatScreen(
         }
     }
 
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            if (pendingLocationAction == "live") {
+                liveLocationJob?.cancel()
+                liveLocationJob = scope.launch {
+                    try {
+                        while (isActive) {
+                            val location = getCurrentChatLocation(context)
+                                ?: error("לא הצלחנו לקבל מיקום. בדקו שהמיקום במכשיר מופעל.")
+                            chatRepository.sendLocationMessage(
+                                conversationId, location.latitude, location.longitude, live = true
+                            )
+                            messages = chatRepository.loadMessages(conversationId)
+                            kotlinx.coroutines.delay(15000)
+                        }
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        errorText = error.message ?: "שיתוף המיקום החי נכשל"
+                    } finally {
+                        liveLocationJob = null
+                    }
+                }
+            } else {
+                scope.launch {
+                    try {
+                        val location = getCurrentChatLocation(context)
+                            ?: error("לא הצלחנו לקבל מיקום. בדקו שהמיקום במכשיר מופעל.")
+                        chatRepository.sendLocationMessage(
+                            conversationId, location.latitude, location.longitude, live = false
+                        )
+                        messages = chatRepository.loadMessages(conversationId)
+                        errorText = null
+                    } catch (error: Exception) {
+                        errorText = error.message ?: "שליחת המיקום נכשלה"
+                    }
+                }
+            }
+        } else {
+            errorText = "כדי לשתף מיקום צריך לאשר הרשאת מיקום"
+        }
+    }
+
+    fun requestChatLocation(live: Boolean) {
+        pendingLocationAction = if (live) "live" else "single"
+        val permissions = arrayOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        val hasLocation = permissions.any {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (hasLocation) {
+            if (live) {
+                liveLocationJob?.cancel()
+                liveLocationJob = scope.launch {
+                    try {
+                        while (isActive) {
+                            val location = getCurrentChatLocation(context)
+                                ?: error("לא הצלחנו לקבל מיקום. בדקו שהמיקום במכשיר מופעל.")
+                            chatRepository.sendLocationMessage(
+                                conversationId, location.latitude, location.longitude, live = true
+                            )
+                            messages = chatRepository.loadMessages(conversationId)
+                            kotlinx.coroutines.delay(15000)
+                        }
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        errorText = error.message ?: "שיתוף המיקום החי נכשל"
+                    } finally {
+                        liveLocationJob = null
+                    }
+                }
+            } else {
+                scope.launch {
+                    try {
+                        val location = getCurrentChatLocation(context)
+                            ?: error("לא הצלחנו לקבל מיקום. בדקו שהמיקום במכשיר מופעל.")
+                        chatRepository.sendLocationMessage(
+                            conversationId, location.latitude, location.longitude, live = false
+                        )
+                        messages = chatRepository.loadMessages(conversationId)
+                        errorText = null
+                    } catch (error: Exception) {
+                        errorText = error.message ?: "שליחת המיקום נכשלה"
+                    }
+                }
+            }
+        } else locationPermissionLauncher.launch(permissions)
+    }
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
@@ -376,7 +486,18 @@ fun ChatScreen(
                                 shape = MaterialTheme.shapes.large
                             ) {
                                 Column(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 9.dp)) {
-                                    if (message.mediaPath != null) {
+                                    if (message.messageType == "location" || message.messageType == "live_location") {
+                                        val coordinates = message.body.split(",")
+                                        val lat = coordinates.getOrNull(0)?.toDoubleOrNull()
+                                        val lon = coordinates.getOrNull(1)?.toDoubleOrNull()
+                                        Text(if (message.messageType == "live_location") "📍 מיקום בזמן אמת" else "📍 מיקום משותף")
+                                        if (lat != null && lon != null) {
+                                            TextButton(onClick = {
+                                                val mapUri = Uri.parse("geo:$lat,$lon?q=$lat,$lon")
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, mapUri))
+                                            }) { Text("פתיחה במפה") }
+                                        } else Text("נתוני המיקום אינם תקינים")
+                                    } else if (message.mediaPath != null) {
                                         if (message.messageType == "image") {
                                             var imageUrl by remember(message.id) { mutableStateOf<String?>(null) }
                                             LaunchedEffect(message.id, message.mediaPath) {
@@ -495,6 +616,18 @@ fun ChatScreen(
                 TextButton(enabled = !uploading && !sending, onClick = { attachmentPicker.launch(arrayOf("*/*")) }) {
                     Text("📎")
                 }
+                TextButton(enabled = !uploading && !sending, onClick = { requestChatLocation(false) }) {
+                    Text("📍")
+                }
+                TextButton(
+                    enabled = !uploading && !sending,
+                    onClick = {
+                        if (liveLocationJob != null) {
+                            liveLocationJob?.cancel()
+                            liveLocationJob = null
+                        } else requestChatLocation(true)
+                    }
+                ) { Text(if (liveLocationJob != null) "עצור מיקום" else "חי") }
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it.take(4000) },
@@ -549,10 +682,14 @@ fun ChatScreen(
 
 private fun compressImageForUpload(context: Context, uri: Uri): ByteArray {
     val resolver = context.contentResolver
+    val sourceBytes = resolver.openInputStream(uri)?.use {
+        readLimitedBytes(it, 20 * 1024 * 1024)
+    } ?: error("אין גישה לקובץ התמונה שנבחר. נסו לבחור אותה שוב.")
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        ?: error("לא ניתן לקרוא את התמונה")
-    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "קובץ התמונה אינו תקין" }
+    BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, bounds)
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+        "פורמט התמונה אינו נתמך או שהקובץ פגום"
+    }
 
     val maxDimension = 1920
     var sampleSize = 1
@@ -563,9 +700,8 @@ private fun compressImageForUpload(context: Context, uri: Uri): ByteArray {
         inSampleSize = sampleSize
         inPreferredConfig = Bitmap.Config.RGB_565
     }
-    var bitmap = resolver.openInputStream(uri)?.use {
-        BitmapFactory.decodeStream(it, null, options)
-    } ?: error("לא ניתן לפענח את התמונה")
+    var bitmap = BitmapFactory.decodeByteArray(sourceBytes, 0, sourceBytes.size, options)
+        ?: error("לא ניתן לפענח את התמונה. נסו קובץ JPG או PNG.")
 
     try {
         val largest = maxOf(bitmap.width, bitmap.height)
@@ -606,4 +742,40 @@ private fun readLimitedBytes(input: InputStream, maxBytes: Int): ByteArray {
         output.write(buffer, 0, count)
     }
     return output.toByteArray()
+}
+
+
+private suspend fun getCurrentChatLocation(context: Context): Location? {
+    val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (!fine && !coarse) return null
+
+    return withTimeoutOrNull(20000) {
+        suspendCancellableCoroutine { continuation ->
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    if (continuation.isActive) continuation.resume(location)
+                    runCatching { manager.removeUpdates(this) }
+                }
+            }
+            continuation.invokeOnCancellation {
+                runCatching { manager.removeUpdates(listener) }
+            }
+            try {
+                val providers = manager.getProviders(true).filter {
+                    it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
+                }
+                if (providers.isEmpty()) {
+                    if (continuation.isActive) continuation.resume(null)
+                } else {
+                    providers.forEach { provider ->
+                        manager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
+                    }
+                }
+            } catch (error: SecurityException) {
+                if (continuation.isActive) continuation.resume(null)
+            }
+        }
+    }
 }
