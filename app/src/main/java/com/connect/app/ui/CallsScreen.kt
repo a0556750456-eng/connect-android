@@ -255,7 +255,7 @@ fun CallsScreen(
 
     // Audible call feedback: ringtone for the receiver and ringback for the caller.
     val myUserId = repository.currentUserId().orEmpty()
-    DisposableEffect(incoming.isNotEmpty(), active?.id, busy) {
+    DisposableEffect(incoming.isNotEmpty(), active?.id, busy, visible, appResumed) {
         if (visible && appResumed && incoming.isNotEmpty() && active == null && !busy) CallAudioFeedback.startIncoming(context)
         else CallAudioFeedback.stopIncoming()
         onDispose { CallAudioFeedback.stopIncoming() }
