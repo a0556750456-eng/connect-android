@@ -118,7 +118,7 @@ class StatusRepository {
             contentType.startsWith("video/") -> "video"
             else -> error("אפשר לפרסם רק תמונה או סרטון")
         }
-        val safeName = fileName.substringAfterLast('/').substringAfterLast('\\\\')
+        val safeName = fileName.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("[^A-Za-z0-9._-]"), "_").take(70).ifBlank { "status" }
         val path = "$userId/${UUID.randomUUID()}_$safeName"
         val bucket = client.storage["status-media"]
