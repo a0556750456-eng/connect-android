@@ -96,6 +96,7 @@ class ChatRepository {
         ) {
             filter {
                 eq("user_id", userId)
+            }
             limit(200)
             }
         }.decodeList<ConversationMemberRow>()
@@ -171,6 +172,7 @@ class ChatRepository {
         ) {
             filter {
                 eq("conversation_id", conversationId)
+            }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(100)
             }
@@ -185,6 +187,7 @@ class ChatRepository {
             filter {
                 eq("conversation_id", conversationId)
                 neq("user_id", currentUserId())
+            }
             limit(1)
             }
         }.decodeList<ConversationMemberRow>().firstOrNull()
