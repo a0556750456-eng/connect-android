@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.connect.app.data.PeopleRepository
+import com.connect.app.data.AuthRepository
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.PublicProfile
 import com.connect.app.data.ConversationSummary
@@ -59,6 +60,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun PeopleScreen(onSignOut: () -> Unit) {
     val repository = remember { PeopleRepository() }
+    val authRepository = remember { AuthRepository() }
     val chatRepository = remember { ChatRepository() }
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf<PublicProfile?>(null) }
@@ -389,7 +391,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                                     accountBusy = true
                                     accountMessage = null
                                     try {
-                                        repository.changePassword(currentPassword, newPassword)
+                                        authRepository.changePassword(currentPassword, newPassword)
                                         currentPassword = ""
                                         newPassword = ""
                                         confirmNewPassword = ""
@@ -456,7 +458,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                                     accountBusy = true
                                     accountMessage = null
                                     try {
-                                        repository.deleteAccount(deletePassword)
+                                        authRepository.deleteAccount(deletePassword)
                                         showDeleteDialog = false
                                         onSignOut()
                                     } catch (error: Exception) {
