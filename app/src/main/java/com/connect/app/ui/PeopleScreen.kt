@@ -173,7 +173,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     selected = showConversations,
                     onClick = { showConversations = true; showProfile = false; showUpdates = false; showCalls = false },
                     icon = { Text("💬") },
-                    label = { Text("שיחות") }
+                    label = { Text("הודעות") }
                 )
                 NavigationBarItem(
                     selected = !showConversations && !showProfile && !showUpdates && !showCalls,
@@ -254,7 +254,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     )
                     activeConversationId = conversation.conversationId
                 },
-                onBack = { }
+                onBack = { },
+                onNewChat = { showConversations = false; showProfile = false; showUpdates = false; showCalls = false }
             )
             }
         } else {
