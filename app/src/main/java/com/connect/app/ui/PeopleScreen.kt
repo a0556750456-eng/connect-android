@@ -27,6 +27,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.DynamicFeed
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Scaffold
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -311,36 +319,51 @@ fun PeopleScreen(onSignOut: () -> Unit) {
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp
+            ) {
+                val itemColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 NavigationBarItem(
                     selected = showConversations,
                     onClick = { showConversations = true; showProfile = false; showUpdates = false; showCalls = false },
-                    icon = { Text("💬") },
-                    label = { Text("הודעות") }
+                    icon = { Icon(Icons.Filled.ChatBubble, contentDescription = "הודעות") },
+                    label = { Text("הודעות") },
+                    colors = itemColors
                 )
                 NavigationBarItem(
                     selected = !showConversations && !showProfile && !showUpdates && !showCalls,
                     onClick = { showConversations = false; showProfile = false; showUpdates = false; showCalls = false },
-                    icon = { Text("👥") },
-                    label = { Text("אנשי קשר") }
+                    icon = { Icon(Icons.Filled.Groups, contentDescription = "אנשי קשר") },
+                    label = { Text("אנשי קשר") },
+                    colors = itemColors
                 )
                 NavigationBarItem(
                     selected = showUpdates,
                     onClick = { showConversations = false; showProfile = false; showUpdates = true; showCalls = false },
-                    icon = { Text("◉") },
-                    label = { Text("עדכונים") }
+                    icon = { Icon(Icons.Filled.DynamicFeed, contentDescription = "עדכונים") },
+                    label = { Text("עדכונים") },
+                    colors = itemColors
                 )
                 NavigationBarItem(
                     selected = showCalls,
                     onClick = { showConversations = false; showProfile = false; showUpdates = false; showCalls = true },
-                    icon = { Text("📞") },
-                    label = { Text("שיחות") }
+                    icon = { Icon(Icons.Filled.Call, contentDescription = "שיחות") },
+                    label = { Text("שיחות") },
+                    colors = itemColors
                 )
                 NavigationBarItem(
                     selected = showProfile,
                     onClick = { showConversations = false; showProfile = true; showUpdates = false; showCalls = false; settingsCategory = null },
-                    icon = { Text("⚙") },
-                    label = { Text("הגדרות") }
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = "הגדרות") },
+                    label = { Text("הגדרות") },
+                    colors = itemColors
                 )
             }
         }
