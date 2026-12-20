@@ -236,7 +236,7 @@ private fun ConnectApp(
                     onDarkThemeChange = onDarkThemeChange,
                     onSignOut = {
                         scope.launch {
-                            runCatching { repository.signOut() }
+                            runCatching { repository.signOut(context) }
                             signedInEmail = null
                         }
                     }
