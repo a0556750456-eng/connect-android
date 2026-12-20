@@ -1,11 +1,12 @@
 package com.connect.app.data
 
-import io.github.jan.supabase.gotrue.providers.builtin.Email
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 class AuthRepository {
-    private val auth get() = SupabaseProvider.client.gotrue
+    private val auth get() = SupabaseProvider.client.auth
 
     suspend fun signUp(displayName: String, email: String, password: String) {
         auth.signUpWith(Email) {
