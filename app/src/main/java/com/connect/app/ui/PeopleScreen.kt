@@ -76,6 +76,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var activeConversationId by remember { mutableStateOf<String?>(null) }
     var activeChatPerson by remember { mutableStateOf<PublicProfile?>(null) }
     var selectedContact by remember { mutableStateOf<PublicProfile?>(null) }
+    var callTarget by remember { mutableStateOf<PublicProfile?>(null) }
     var openingChat by remember { mutableStateOf(false) }
     var showConversations by remember { mutableStateOf(true) }
     var showProfile by remember { mutableStateOf(false) }
@@ -192,6 +193,22 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                         selectedContact = null
                     }
                 }
+            },
+            onAudioCall = {
+                callTarget = person
+                selectedContact = null
+                showCalls = true
+                showConversations = false
+                showProfile = false
+                showUpdates = false
+            },
+            onVideoCall = {
+                callTarget = person
+                selectedContact = null
+                showCalls = true
+                showConversations = false
+                showProfile = false
+                showUpdates = false
             }
         )
         return
@@ -241,11 +258,14 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 modifier = Modifier.padding(innerPadding)
             )
         } else if (showCalls) {
-            PlaceholderSectionScreen(
-                title = "שיחות",
-                subtitle = "כאן יופיעו שיחות קוליות ושיחות וידאו, נכנסות ויוצאות.",
-                sections = listOf("שיחה חדשה", "שיחות אחרונות", "שיחות שלא נענו"),
-                modifier = Modifier.padding(innerPadding)
+            CallsScreen(
+                contacts = contacts,
+                initialTarget = callTarget,
+                onBack = {
+                    callTarget = null
+                    showCalls = false
+                    showConversations = false
+                }
             )
         } else if (showProfile && settingsCategory != null && settingsCategory !in listOf("profile", "account")) {
             PlaceholderSectionScreen(
