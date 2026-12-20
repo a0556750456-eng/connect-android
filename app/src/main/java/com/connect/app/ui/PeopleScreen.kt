@@ -207,6 +207,18 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
         activeChatPerson = null
     }
 
+    LaunchedEffect((activity as? com.connect.app.MainActivity)?.pendingGroupInviteToken) {
+        if (!(activity as? com.connect.app.MainActivity)?.pendingGroupInviteToken.isNullOrBlank()) {
+            showConversations = true
+            showProfile = false
+            showUpdates = false
+            showCalls = false
+            selectedContact = null
+            activeConversationId = null
+            callTarget = null
+        }
+    }
+
     LaunchedEffect(Unit) { refresh() }
 
     // FCM token registration is lightweight and runs only when the app is visible.
