@@ -1,5 +1,6 @@
 package com.connect.app.data
 
+import android.util.Log
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.postgrest
@@ -7,7 +8,11 @@ import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flow
@@ -169,22 +174,35 @@ class CallRepository {
             table = "call_signals"
             filter = "call_id=eq.$callId"
         }
-        try {
-            channel.subscribe()
-            onSignals(loadSignals(callId))
-            // WebRTC signaling must not depend on a single Realtime event.
-            // Poll only for the lifetime of an active call; IDs are de-duplicated by the UI.
-            val fallback = flow {
-                while (true) {
-                    delay(1_000L)
-                    emit(Unit)
+        // Collect the change flow before joining the channel. The Kotlin Realtime
+        // client registers Postgres listeners when the flow is collected.
+        val fallback = flow {
+            while (true) {
+                delay(1_000L)
+                emit(Unit)
+            }
+        }
+        coroutineScope {
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+                kotlinx.coroutines.flow.merge(changes.map { Unit }, fallback).collect {
+                    onSignals(loadSignals(callId))
                 }
             }
-            kotlinx.coroutines.flow.merge(changes.map { Unit }, fallback).collect {
+            try {
+                try {
+                    channel.subscribe()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Keep the one-second database fallback alive if Realtime cannot join.
+                    Log.w("ConnectCalls", "Call signaling Realtime unavailable; using polling", error)
+                }
                 onSignals(loadSignals(callId))
+                collector.join()
+            } finally {
+                collector.cancel()
+                runCatching { channel.unsubscribe() }
             }
-        } finally {
-            channel.unsubscribe()
         }
     }
 
@@ -198,26 +216,38 @@ class CallRepository {
             table = "call_sessions"
             filter = "callee_id=eq.$currentUserId"
         }
-        try {
-            channel.subscribe()
-            onCallsChanged(incomingCalls())
-            // Realtime remains primary; this lightweight fallback catches missed
-            // inserts/updates while the Calls screen is active.
-            val fallback = flow {
-                while (true) {
-                    delay(2_500L)
-                    emit(Unit)
+        // Start collecting before joining so the Postgres listeners are part of
+        // the Realtime subscription. Polling remains available if the join fails.
+        val fallback = flow {
+            while (true) {
+                delay(2_500L)
+                emit(Unit)
+            }
+        }
+        coroutineScope {
+            val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+                kotlinx.coroutines.flow.merge(
+                    inserts.map { Unit },
+                    updates.map { Unit },
+                    fallback
+                ).collect {
+                    onCallsChanged(incomingCalls())
                 }
             }
-            kotlinx.coroutines.flow.merge(
-                inserts.map { Unit },
-                updates.map { Unit },
-                fallback
-            ).collect {
+            try {
+                try {
+                    channel.subscribe()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w("ConnectCalls", "Incoming-call Realtime unavailable; using polling", error)
+                }
                 onCallsChanged(incomingCalls())
+                collector.join()
+            } finally {
+                collector.cancel()
+                runCatching { channel.unsubscribe() }
             }
-        } finally {
-            channel.unsubscribe()
         }
     }
 }
