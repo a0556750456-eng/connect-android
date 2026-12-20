@@ -49,6 +49,7 @@ class PushReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+        if (!isCall) builder.setTimeoutAfter(48L * 60L * 60L * 1000L)
         try {
             NotificationManagerCompat.from(context).notify(requestCode, builder.build())
         } catch (_: SecurityException) {
