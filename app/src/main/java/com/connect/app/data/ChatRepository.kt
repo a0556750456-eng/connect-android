@@ -98,7 +98,6 @@ class ChatRepository {
                 eq("user_id", userId)
             }
             limit(200)
-            }
         }.decodeList<ConversationMemberRow>()
 
         return memberships.mapNotNull { membership ->
@@ -175,7 +174,6 @@ class ChatRepository {
             }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(100)
-            }
         }.decodeList<ChatMessage>()
         return newestFirst.reversed()
     }
@@ -189,7 +187,6 @@ class ChatRepository {
                 neq("user_id", currentUserId())
             }
             limit(1)
-            }
         }.decodeList<ConversationMemberRow>().firstOrNull()
         return otherMember?.lastReadAt
     }
@@ -243,7 +240,6 @@ class ChatRepository {
             channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
                 table = "messages"
                 filter = "conversation_id=eq.$conversationId"
-            }
         try {
             channel.subscribe()
             changes.collect { onChange() }
