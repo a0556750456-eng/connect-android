@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.connect.app.data.PeopleRepository
 import com.connect.app.data.AuthRepository
 import com.connect.app.data.ChatRepository
+import com.connect.app.data.CallRepository
 import com.connect.app.data.PublicProfile
 import com.connect.app.data.ConversationSummary
 import com.connect.app.update.AppUpdate
@@ -61,6 +63,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     val repository = remember { PeopleRepository() }
     val authRepository = remember { AuthRepository() }
     val chatRepository = remember { ChatRepository() }
+    val callRepository = remember { CallRepository() }
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf<PublicProfile?>(null) }
     var contacts by remember { mutableStateOf<List<PublicProfile>>(emptyList()) }
@@ -82,6 +85,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var showProfile by remember { mutableStateOf(false) }
     var showUpdates by remember { mutableStateOf(false) }
     var showCalls by remember { mutableStateOf(false) }
+    val showCallsState by rememberUpdatedState(showCalls)
     var settingsCategory by remember { mutableStateOf<String?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var installingUpdate by remember { mutableStateOf(false) }
@@ -165,6 +169,26 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { refresh() }
+
+    // Keep incoming-call signaling active throughout the signed-in app.
+    // If a call arrives while the user is on another tab, open the calls screen.
+    LaunchedEffect(Unit) {
+        runCatching {
+            callRepository.observeIncomingCalls { calls ->
+                if (calls.isNotEmpty() && !showCallsState) {
+                    selectedContact = null
+                    activeConversationId = null
+                    callTarget = null
+                    showCalls = true
+                    showConversations = false
+                    showProfile = false
+                    showUpdates = false
+                }
+            }
+        }.onFailure {
+            message = it.message ?: "לא ניתן להאזין לשיחות נכנסות"
+        }
+    }
 
     activeConversationId?.let { conversationId ->
         ChatScreen(
