@@ -22,6 +22,9 @@ jobs:
       FIREBASE_APPLICATION_ID: ${{ secrets.FIREBASE_APPLICATION_ID }}
       FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
       FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+      TURN_SERVER_URLS: ${{ secrets.TURN_SERVER_URLS }}
+      TURN_SERVER_USERNAME: ${{ secrets.TURN_SERVER_USERNAME }}
+      TURN_SERVER_CREDENTIAL: ${{ secrets.TURN_SERVER_CREDENTIAL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
