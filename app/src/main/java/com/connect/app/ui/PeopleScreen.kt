@@ -398,7 +398,7 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                 contacts = contacts,
                 modifier = Modifier.padding(innerPadding)
             )
-        }        } else if (showProfile && settingsCategory == "notifications") {
+        } else if (showProfile && settingsCategory == "notifications") {
             NotificationSettingsScreen(
                 modifier = Modifier.padding(innerPadding),
                 onBack = { settingsCategory = null }
