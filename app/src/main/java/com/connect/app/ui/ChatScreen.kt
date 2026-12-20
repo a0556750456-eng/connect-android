@@ -826,7 +826,12 @@ fun ChatScreen(
                             Surface(
                                 color = if (mine) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceVariant,
-                                shape = MaterialTheme.shapes.large
+                                shape = RoundedCornerShape(
+                                    topStart = 18.dp,
+                                    topEnd = 18.dp,
+                                    bottomStart = if (mine) 5.dp else 18.dp,
+                                    bottomEnd = if (mine) 18.dp else 5.dp
+                                )
                             ) {
                                 Column(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 9.dp)) {
                                     if (message.messageType == "poll") {
