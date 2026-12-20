@@ -1,7 +1,11 @@
 package com.connect.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -208,6 +212,24 @@ fun ChatScreen(
                                         }) { Text("פתיחת קובץ") }
                                     } else {
                                         Text(message.body, color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Start,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TextButton(onClick = {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("Connect message", message.body))
+                                            Toast.makeText(context, "ההודעה הועתקה", Toast.LENGTH_SHORT).show()
+                                        }) { Text("העתקה") }
+                                        TextButton(onClick = {
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, message.body)
+                                            }
+                                            context.startActivity(Intent.createChooser(shareIntent, "שיתוף הודעה"))
+                                        }) { Text("שיתוף") }
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
