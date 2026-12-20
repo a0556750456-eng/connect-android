@@ -216,10 +216,7 @@ class StatusRepository {
         client.postgrest["status_updates"].delete {
             filter { eq("id", status.id); eq("author_id", userId) }
         }
-        val path = status.mediaPath
-        if (path != null && path.substringBefore('/') == userId) {
-            runCatching { client.storage["status-media"].delete(path) }
-        }
+        // Retention cleanup removes media only after no status row references it.
     }
 
     private suspend fun signedMediaUrl(path: String): String =
