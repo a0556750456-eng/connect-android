@@ -167,6 +167,7 @@ class CallRepository {
         val channel = client.realtime.channel("call-signals-$callId-$currentUserId") {}
         val changes = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
             table = "call_signals"
+            filter = "call_id=eq.$callId"
         }
         try {
             channel.subscribe()
@@ -191,9 +192,11 @@ class CallRepository {
         val channel = client.realtime.channel("incoming-calls-$currentUserId") {}
         val inserts = channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
             table = "call_sessions"
+            filter = "callee_id=eq.$currentUserId"
         }
         val updates = channel.postgresChangeFlow<PostgresAction.Update>(schema = "public") {
             table = "call_sessions"
+            filter = "callee_id=eq.$currentUserId"
         }
         try {
             channel.subscribe()
