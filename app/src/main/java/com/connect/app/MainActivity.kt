@@ -74,7 +74,7 @@ private fun ConnectApp() {
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Connect", fontWeight = FontWeight.Bold) }
+                title = { Text("קונקט", fontWeight = FontWeight.Bold) }
             )
         }
     ) { padding ->
