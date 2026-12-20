@@ -101,8 +101,6 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var deletePassword by remember { mutableStateOf("") }
     var deleteConfirmation by remember { mutableStateOf("") }
     var phoneNumber by remember { mutableStateOf("") }
-    var pendingPhone by remember { mutableStateOf<String?>(null) }
-    var phoneCode by remember { mutableStateOf("") }
     var phoneBusy by remember { mutableStateOf(false) }
     var phoneMessage by remember { mutableStateOf<String?>(null) }
     var phoneMessageIsError by remember { mutableStateOf(false) }
@@ -136,7 +134,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             busy = true
             try {
                 profile = repository.myProfile()
-            profile?.let {
+                phoneNumber = repository.myContactPhone().orEmpty()
+                profile?.let {
                     displayName = it.displayName
                     username = it.username.orEmpty()
                     bio = it.bio
@@ -608,8 +607,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 else Text("שמירת פרופיל")
             }
 
-            Text("מספר טלפון מאומת", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("המספר ישמש לאיתור חשבון Connect ולא יוצג בפרופיל הציבורי.")
+            Text("מספר טלפון (לא מאומת)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("אפשר לשמור מספר טלפון בפרטי החשבון בלי SMS. המספר פרטי ולא יוצג בפרופיל הציבורי; עד לאימות לא ניתן יהיה למצוא אותך באמצעותו.")
             OutlinedTextField(
                 value = phoneNumber,
                 onValueChange = { phoneNumber = it; phoneMessage = null },
@@ -624,13 +623,11 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                         phoneBusy = true
                         phoneMessage = null
                         try {
-                            repository.requestPhoneChange(phoneNumber)
-                            pendingPhone = phoneNumber
-                            phoneCode = ""
-                            phoneMessage = "שלחנו קוד אימות ב-SMS. המספר יתווסף רק אחרי אימות."
+                            repository.saveContactPhone(phoneNumber)
+                            phoneMessage = "מספר הטלפון נשמר בחשבון. לא נשלח SMS."
                             phoneMessageIsError = false
                         } catch (error: Exception) {
-                            phoneMessage = error.message ?: "שליחת קוד האימות נכשלה"
+                            phoneMessage = error.message ?: "שמירת מספר הטלפון נכשלה"
                             phoneMessageIsError = true
                         } finally {
                             phoneBusy = false
@@ -639,42 +636,10 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 },
                 enabled = !phoneBusy && phoneNumber.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (phoneBusy) "שולח קוד..." else "שליחת קוד ב-SMS") }
-            if (pendingPhone != null) {
-                OutlinedTextField(
-                    value = phoneCode,
-                    onValueChange = { phoneCode = it.filter(Char::isDigit).take(6) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("קוד אימות בן 6 ספרות") }
-                )
-                Button(
-                    onClick = {
-                        scope.launch {
-                            phoneBusy = true
-                            phoneMessage = null
-                            try {
-                                repository.verifyPhoneChange(pendingPhone.orEmpty(), phoneCode)
-                                phoneMessage = "המספר אומת ונשמר. כעת ניתן למצוא אותך לפי המספר."
-                                phoneMessageIsError = false
-                                pendingPhone = null
-                                phoneCode = ""
-                            } catch (error: Exception) {
-                                phoneMessage = error.message ?: "אימות המספר נכשל"
-                                phoneMessageIsError = true
-                            } finally {
-                                phoneBusy = false
-                            }
-                        }
-                    },
-                    enabled = !phoneBusy && phoneCode.length == 6,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (phoneBusy) "מאמת..." else "אימות מספר הטלפון") }
-            }
+            ) { Text(if (phoneBusy) "שומר..." else "שמירת מספר טלפון") }
             phoneMessage?.let {
                 Text(it, color = if (phoneMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
-            Text("אימות בשיחת טלפון דורש ספק טלפוניה נוסף. כרגע אימות SMS נתמך בפרויקט.")
             } // profile settings section
             } // settings category selected
             
