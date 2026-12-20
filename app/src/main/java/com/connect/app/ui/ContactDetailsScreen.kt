@@ -30,7 +30,9 @@ fun ContactDetailsScreen(
     person: PublicProfile,
     avatarUrl: String?,
     onBack: () -> Unit,
-    onMessage: () -> Unit
+    onMessage: () -> Unit,
+    onAudioCall: () -> Unit,
+    onVideoCall: () -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -63,6 +65,12 @@ fun ContactDetailsScreen(
         }
         Button(onClick = onMessage, modifier = Modifier.fillMaxWidth()) {
             Text("שליחת הודעה")
+        }
+        Button(onClick = onAudioCall, modifier = Modifier.fillMaxWidth()) {
+            Text("שיחה קולית")
+        }
+        Button(onClick = onVideoCall, modifier = Modifier.fillMaxWidth()) {
+            Text("שיחת וידאו")
         }
     }
 }
