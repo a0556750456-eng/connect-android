@@ -37,7 +37,7 @@ class PushReceiver : BroadcastReceiver() {
             context, requestCode, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = NotificationCompat.Builder(context, if (isCall) "connect_calls_v3" else "connect_messages_v2")
+        val builder = NotificationCompat.Builder(context, if (isCall) "connect_calls_v4" else "connect_messages_v3")
             .setSmallIcon(if (isCall) android.R.drawable.sym_call_incoming else android.R.drawable.sym_action_chat)
             .setContentTitle(title)
             .setContentText(body)
@@ -63,12 +63,19 @@ class PushReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val messages = NotificationChannel(
-            "connect_messages_v2", "הודעות", NotificationManager.IMPORTANCE_HIGH
-        ).apply { description = "התראות על הודעות חדשות" }
-        val calls = NotificationChannel(
-            "connect_calls_v3", "שיחות", NotificationManager.IMPORTANCE_HIGH
+            "connect_messages_v3", "הודעות", NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "צלצול לשיחות נכנסות"
+            description = "התראות על הודעות חדשות — עוצמת הודעות נפרדת מעוצמת צלצול שיחות"
+            setSound(
+                android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),
+                android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build()
+            )
+            enableVibration(true)
+        }
+        val calls = NotificationChannel(
+            "connect_calls_v4", "שיחות", NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "צלצול שיחות נכנסות — משתמש בעוצמת הצלצול של הטלפון"
             enableVibration(true)
             setSound(
                 android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE),
