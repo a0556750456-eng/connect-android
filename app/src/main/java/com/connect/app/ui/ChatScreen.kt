@@ -88,6 +88,7 @@ fun ChatScreen(
     val myUserId = remember { runCatching { chatRepository.currentUserId() }.getOrDefault("") }
     var messages by remember(conversationId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by remember(conversationId) { mutableStateOf("") }
+    var draftLoaded by remember(conversationId) { mutableStateOf(false) }
     var loading by remember(conversationId) { mutableStateOf(true) }
     var sending by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
@@ -99,6 +100,18 @@ fun ChatScreen(
     val filteredMessages = remember(messages, searchQuery) {
         if (searchQuery.isBlank()) messages
         else messages.filter { it.body.contains(searchQuery.trim(), ignoreCase = true) }
+    }
+
+    LaunchedEffect(conversationId) {
+        draft = context.getSharedPreferences("connect_chat_drafts", Context.MODE_PRIVATE)
+            .getString(conversationId, "").orEmpty()
+        draftLoaded = true
+    }
+    LaunchedEffect(conversationId, draft, draftLoaded) {
+        if (draftLoaded) {
+            context.getSharedPreferences("connect_chat_drafts", Context.MODE_PRIVATE)
+                .edit().putString(conversationId, draft).apply()
+        }
     }
 
     fun refreshMessages() {
