@@ -191,8 +191,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
 
     // Keep call signaling connected only while the app is visible.
     // This releases the realtime socket in the background to reduce battery use.
-    LaunchedEffect(appResumed) {
-        if (!appResumed) return@LaunchedEffect
+    LaunchedEffect(appResumed, showCallsState) {
+        if (!appResumed || showCallsState) return@LaunchedEffect
         try {
             callRepository.observeIncomingCalls { calls ->
                 if (calls.isNotEmpty() && !showCallsState) {
