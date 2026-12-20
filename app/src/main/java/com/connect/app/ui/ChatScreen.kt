@@ -65,6 +65,12 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
+private data class PendingChatAttachment(
+    val fileName: String,
+    val contentType: String,
+    val bytes: ByteArray
+)
+
 @Composable
 fun ChatScreen(
     conversationId: String,
@@ -97,6 +103,7 @@ fun ChatScreen(
     var loading by remember(conversationId) { mutableStateOf(true) }
     var sending by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf(false) }
+    var pendingAttachment by remember(conversationId) { mutableStateOf<PendingChatAttachment?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var otherMemberLastReadAt by remember(conversationId) { mutableStateOf<String?>(null) }
     var showConversationDetails by remember { mutableStateOf(false) }
@@ -159,8 +166,11 @@ fun ChatScreen(
                             output.toByteArray()
                         }
                     }
-                    chatRepository.uploadAttachment(conversationId, "camera-" + System.currentTimeMillis() + ".jpg", "image/jpeg", bytes)
-                    messages = chatRepository.loadMessages(conversationId)
+                    pendingAttachment = PendingChatAttachment(
+                        "camera-" + System.currentTimeMillis() + ".jpg",
+                        "image/jpeg",
+                        bytes
+                    )
                     errorText = null
                 } catch (error: Exception) {
                     errorText = error.message ?: "שליחת התמונה נכשלה"
@@ -199,8 +209,7 @@ fun ChatScreen(
                             Triple(name, originalMime, raw)
                         }
                     }
-                    chatRepository.uploadAttachment(conversationId, uploadName, mime, bytes)
-                    messages = chatRepository.loadMessages(conversationId)
+                    pendingAttachment = PendingChatAttachment(uploadName, mime, bytes)
                     errorText = null
                 } catch (error: Exception) {
                     errorText = error.message ?: "העלאת הקובץ נכשלה"
@@ -452,6 +461,29 @@ fun ChatScreen(
 
             errorText?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
+            pendingAttachment?.let { attachment ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(if (attachment.contentType.startsWith("image/")) "תמונה מוכנה לשליחה" else "קובץ מוכן לשליחה",
+                                fontWeight = FontWeight.SemiBold)
+                            Text(attachment.fileName, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        }
+                        TextButton(enabled = !sending && !uploading, onClick = { pendingAttachment = null }) {
+                            Text("הסרה")
+                        }
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -468,28 +500,44 @@ fun ChatScreen(
                     onValueChange = { draft = it.take(4000) },
                     modifier = Modifier.weight(1f),
                     placeholder = { Text("הודעה...") },
-                    maxLines = 4
+                    maxLines = 4,
+                    enabled = !sending && !uploading
                 )
                 Button(
-                    enabled = draft.isNotBlank() && !sending,
+                    enabled = (draft.isNotBlank() || pendingAttachment != null) && !sending && !uploading,
                     onClick = {
-                        val text = draft
+                        val text = draft.trim()
+                        val attachment = pendingAttachment
                         scope.launch {
                             sending = true
                             try {
-                                chatRepository.sendTextMessage(conversationId, text)
-                                draft = ""
+                                if (attachment != null) {
+                                    uploading = true
+                                    chatRepository.uploadAttachment(
+                                        conversationId,
+                                        attachment.fileName,
+                                        attachment.contentType,
+                                        attachment.bytes
+                                    )
+                                    pendingAttachment = null
+                                    uploading = false
+                                }
+                                if (text.isNotBlank()) {
+                                    chatRepository.sendTextMessage(conversationId, text)
+                                    draft = ""
+                                }
                                 messages = chatRepository.loadMessages(conversationId)
                                 errorText = null
                             } catch (error: Exception) {
-                                errorText = error.message ?: "שליחת ההודעה נכשלה"
+                                errorText = error.message ?: "השליחה נכשלה"
                             } finally {
+                                uploading = false
                                 sending = false
                             }
                         }
                     }
                 ) {
-                    if (sending) CircularProgressIndicator()
+                    if (sending || uploading) CircularProgressIndicator()
                     else Text("שליחה")
                 }
             }
