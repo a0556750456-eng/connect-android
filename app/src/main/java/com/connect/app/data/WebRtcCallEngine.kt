@@ -239,14 +239,18 @@ class WebRtcCallEngine(
     override fun onRenegotiationNeeded() = Unit
     override fun onAddTrack(receiver: RtpReceiver, streams: Array<out org.webrtc.MediaStream>) {
         (receiver.track() as? VideoTrack)?.let {
-            remoteVideoTrack = it
-            listener.onRemoteVideoTrack(it)
+            if (remoteVideoTrack !== it) {
+                remoteVideoTrack = it
+                listener.onRemoteVideoTrack(it)
+            }
         }
     }
     override fun onTrack(transceiver: RtpTransceiver) {
         (transceiver.receiver.track() as? VideoTrack)?.let {
-            remoteVideoTrack = it
-            listener.onRemoteVideoTrack(it)
+            if (remoteVideoTrack !== it) {
+                remoteVideoTrack = it
+                listener.onRemoteVideoTrack(it)
+            }
         }
     }
 
