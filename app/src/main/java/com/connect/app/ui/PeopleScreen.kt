@@ -73,7 +73,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var activeConversationId by remember { mutableStateOf<String?>(null) }
     var activeChatPerson by remember { mutableStateOf<PublicProfile?>(null) }
     var openingChat by remember { mutableStateOf(false) }
-    var showConversations by remember { mutableStateOf(false) }
+    var showConversations by remember { mutableStateOf(true) }
     var showProfile by remember { mutableStateOf(false) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var installingUpdate by remember { mutableStateOf(false) }
@@ -82,7 +82,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var totalDownloadBytes by remember { mutableStateOf(0L) }
     var availableUpdate by remember { mutableStateOf<AppUpdate?>(null) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
-    var showAccountSettings by remember { mutableStateOf(false) }
+    var showAccountSettings by remember { mutableStateOf(true) }
     var currentPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirmNewPassword by remember { mutableStateOf("") }
