@@ -94,6 +94,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -132,6 +133,7 @@ fun ChatScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val listState = rememberLazyListState()
+    val refreshMutex = remember(conversationId) { Mutex() }
     val myUserId = remember { runCatching { chatRepository.currentUserId() }.getOrDefault("") }
     var messages by remember(conversationId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var draft by remember(conversationId) { mutableStateOf("") }
@@ -232,6 +234,7 @@ fun ChatScreen(
 
     fun refreshMessages(fullSync: Boolean = false, refreshExtras: Boolean = false) {
         scope.launch {
+            if (!refreshMutex.tryLock()) return@launch
             try {
                 val current = messages
                 val newestTimestamp = current.lastOrNull()?.createdAt
@@ -259,6 +262,7 @@ fun ChatScreen(
             } catch (error: Exception) {
                 errorText = error.message ?: "לא הצלחנו לטעון את ההודעות"
             } finally {
+                refreshMutex.unlock()
                 loading = false
             }
         }
@@ -515,7 +519,7 @@ fun ChatScreen(
     LaunchedEffect(conversationId, appResumed) {
         if (!appResumed) return@LaunchedEffect
         while (true) {
-            delay(30_000L)
+            delay(if (messages.any { it.messageType == "live_location" }) 10_000L else 30_000L)
             refreshMessages(fullSync = true, refreshExtras = true)
         }
     }
