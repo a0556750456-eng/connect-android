@@ -393,7 +393,12 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                 modifier = Modifier.padding(innerPadding),
                 onBack = { settingsCategory = null }
             )
-        } else if (showProfile && settingsCategory == "appearance") {\n            AppearanceSettingsScreen(\n                onBack = { settingsCategory = null },\n                onDarkThemeChange = onDarkThemeChange\n            )\n        } else if (showProfile && settingsCategory == "privacy") {
+        } else if (showProfile && settingsCategory == "appearance") {
+            AppearanceSettingsScreen(
+                onBack = { settingsCategory = null },
+                onDarkThemeChange = onDarkThemeChange
+            )
+        } else if (showProfile && settingsCategory == "privacy") {
             PermissionSettingsScreen(
                 modifier = Modifier.padding(innerPadding),
                 onBack = { settingsCategory = null }
