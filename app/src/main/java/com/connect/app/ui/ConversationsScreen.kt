@@ -102,6 +102,20 @@ fun ConversationsScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(conversation.displayName, fontWeight = FontWeight.SemiBold)
                                     Spacer(Modifier.weight(1f))
+                                    if (conversation.unreadCount > 0) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primary,
+                                            shape = MaterialTheme.shapes.extraLarge
+                                        ) {
+                                            Text(
+                                                conversation.unreadCount.coerceAtMost(99).toString(),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
                                     conversation.lastMessageAt?.let {
                                         Text(it.take(16).replace("T", " "), style = MaterialTheme.typography.labelSmall)
                                     }
