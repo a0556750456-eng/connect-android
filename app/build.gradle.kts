@@ -17,6 +17,10 @@ val firebaseApiKey = localProperties.getProperty("FIREBASE_API_KEY") ?: System.g
 val firebaseApplicationId = localProperties.getProperty("FIREBASE_APPLICATION_ID") ?: System.getenv("FIREBASE_APPLICATION_ID") ?: "1:554597209828:android:a8efc5de8ac17559a3bef1"
 val firebaseProjectId = localProperties.getProperty("FIREBASE_PROJECT_ID") ?: System.getenv("FIREBASE_PROJECT_ID") ?: "connect-baa96"
 val firebaseSenderId = localProperties.getProperty("FIREBASE_SENDER_ID") ?: System.getenv("FIREBASE_SENDER_ID") ?: "554597209828"
+val turnServerUrls = localProperties.getProperty("TURN_SERVER_URLS") ?: System.getenv("TURN_SERVER_URLS") ?: ""
+val turnServerUsername = localProperties.getProperty("TURN_SERVER_USERNAME") ?: System.getenv("TURN_SERVER_USERNAME") ?: ""
+val turnServerCredential = localProperties.getProperty("TURN_SERVER_CREDENTIAL") ?: System.getenv("TURN_SERVER_CREDENTIAL") ?: ""
+fun asBuildConfigString(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 val signingStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
 val signingKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
