@@ -285,6 +285,42 @@ fun ChatScreen(
         } else locationPermissionLauncher.launch(permissions)
     }
 
+    fun stageImageFromGallery(uri: Uri) {
+        scope.launch {
+            uploading = true
+            try {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                val name = context.contentResolver.query(
+                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                    ?: "תמונה.jpg"
+                val bytes = withContext(Dispatchers.IO) {
+                    compressImageForUpload(context, uri)
+                }
+                pendingAttachment = PendingChatAttachment(
+                    name.substringBeforeLast('.', name).take(150) + ".jpg",
+                    "image/jpeg",
+                    bytes
+                )
+                errorText = null
+            } catch (error: Exception) {
+                errorText = error.message ?: "לא הצלחנו לקרוא את התמונה. נסו לבחור אותה שוב."
+            } finally {
+                uploading = false
+            }
+        }
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) stageImageFromGallery(uri)
+    }
+
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
             scope.launch {
@@ -660,6 +696,7 @@ fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                TextButton(enabled = !uploading && !sending, onClick = { imagePicker.launch("image/*") }) { Text("🖼") }
                 TextButton(enabled = !uploading && !sending, onClick = { cameraLauncher.launch(null) }) {
                     Text("📷")
                 }
