@@ -35,20 +35,47 @@ Deno.serve(async (req: Request) => {
   const user = userData.user;
   if (userError || !user?.email) return json(401, { error: "Invalid session" });
 
-  let payload: { currentPassword?: string };
+  let payload: { currentPassword?: string } = {};
   try {
     payload = await req.json();
   } catch {
-    return json(400, { error: "Current password is required" });
+    return json(400, { error: "Invalid request body" });
   }
-  if (!payload.currentPassword) return json(400, { error: "Current password is required" });
 
-  const { data: verifiedData, error: passwordError } = await verifier.auth.signInWithPassword({
-    email: user.email,
-    password: payload.currentPassword,
-  });
-  if (passwordError || verifiedData.user?.id !== user.id) {
-    return json(401, { error: "Current password is incorrect" });
+  // getUser() above verifies the JWT signature. Read its signed AMR claim to
+  // require a recent Google OAuth authentication for Google-linked accounts.
+  let recentGoogleAuth = false;
+  try {
+    const encodedPayload = accessToken.split(".")[1];
+    if (encodedPayload) {
+      const base64 = encodedPayload.replace(/-/g, "+").replace(/_/g, "/");
+      const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")));
+      const latestAuth = Array.isArray(claims.amr) ? claims.amr[0] : null;
+      const authTimestamp = Number(latestAuth?.timestamp);
+      const now = Math.floor(Date.now() / 1000);
+      const hasGoogleIdentity = (user.identities ?? []).some((identity) => identity.provider === "google");
+      recentGoogleAuth =
+        hasGoogleIdentity &&
+        latestAuth?.method === "oauth" &&
+        Number.isFinite(authTimestamp) &&
+        authTimestamp <= now + 30 &&
+        now - authTimestamp <= 300;
+    }
+  } catch {
+    recentGoogleAuth = false;
+  }
+
+  if (!recentGoogleAuth) {
+    if (!payload.currentPassword) {
+      return json(401, { error: "Enter your current password or reauthenticate with Google." });
+    }
+    const { data: verifiedData, error: passwordError } = await verifier.auth.signInWithPassword({
+      email: user.email,
+      password: payload.currentPassword,
+    });
+    if (passwordError || verifiedData.user?.id !== user.id) {
+      return json(401, { error: "Current password is incorrect" });
+    }
   }
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
