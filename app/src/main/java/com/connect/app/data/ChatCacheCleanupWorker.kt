@@ -29,7 +29,7 @@ class ChatCacheCleanupWorker(
         private const val WORK_NAME = "connect-chat-cache-cleanup"
 
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<ChatCacheCleanupWorker>(12, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<ChatCacheCleanupWorker>(1, TimeUnit.HOURS)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
