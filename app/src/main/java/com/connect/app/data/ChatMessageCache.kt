@@ -37,7 +37,19 @@ class ChatMessageCache(context: Context) {
                 val fresh = envelope.messages.filter { message ->
                     runCatching { Instant.parse(message.createdAt).isAfter(cutoff) }.getOrDefault(false)
                 }.takeLast(MAX_MESSAGES)
-                if (fresh.isEmpty()) file.delete()
+                if (fresh.isEmpty()) {
+                    file.delete()
+                } else if (fresh.size != envelope.messages.size) {
+                    val atomic = AtomicFile(file)
+                    val output = atomic.startWrite()
+                    try {
+                        output.write(json.encodeToString(Envelope(System.currentTimeMillis(), fresh)).encodeToByteArray())
+                        atomic.finishWrite(output)
+                    } catch (error: Exception) {
+                        atomic.failWrite(output)
+                        throw error
+                    }
+                }
                 fresh
             }.getOrElse {
                 file.delete()
