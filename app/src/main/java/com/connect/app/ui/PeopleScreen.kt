@@ -27,6 +27,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -71,6 +74,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var activeChatPerson by remember { mutableStateOf<PublicProfile?>(null) }
     var openingChat by remember { mutableStateOf(false) }
     var showConversations by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var installingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(0) }
@@ -151,44 +155,61 @@ fun PeopleScreen(onSignOut: () -> Unit) {
         return
     }
 
-    if (showConversations) {
-        ConversationsScreen(
-            chatRepository = chatRepository,
-            onOpenConversation = { conversation ->
-                activeChatPerson = PublicProfile(
-                    id = "",
-                    displayName = conversation.displayName,
-                    username = conversation.username
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = showConversations,
+                    onClick = { showConversations = true; showProfile = false },
+                    icon = { Text("💬") },
+                    label = { Text("שיחות") }
                 )
-                activeConversationId = conversation.conversationId
-                showConversations = false
-            },
-            onBack = { showConversations = false }
-        )
-        return
-    }
-
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                NavigationBarItem(
+                    selected = !showConversations && !showProfile,
+                    onClick = { showConversations = false; showProfile = false },
+                    icon = { Text("👥") },
+                    label = { Text("אנשי קשר") }
+                )
+                NavigationBarItem(
+                    selected = showProfile,
+                    onClick = { showConversations = false; showProfile = true },
+                    icon = { Text("👤") },
+                    label = { Text("פרופיל") }
+                )
+            }
+        }
+    ) { innerPadding ->
+        if (showConversations) {
+            ConversationsScreen(
+                chatRepository = chatRepository,
+                onOpenConversation = { conversation ->
+                    activeChatPerson = PublicProfile(
+                        id = "",
+                        displayName = conversation.displayName,
+                        username = conversation.username
+                    )
+                    activeConversationId = conversation.conversationId
+                },
+                onBack = { showConversations = false }
+            )
+        } else {
+    Surface(
+        modifier = Modifier.fillMaxSize().padding(innerPadding),
+        color = MaterialTheme.colorScheme.background
+    ) {
         Column(
             modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("האנשים שלי", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { showAccountSettings = !showAccountSettings; accountMessage = null }) {
-                        Text(if (showAccountSettings) "סגירה" else "חשבון")
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(if (showProfile) "הפרופיל שלי" else "אנשי קשר", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (showProfile) {
+                    TextButton(onClick = onSignOut) { Text("התנתקות") }
+                } else {
                     TextButton(onClick = {
                         scope.launch {
                             checkingUpdate = true
@@ -205,11 +226,10 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     }, enabled = !checkingUpdate && !installingUpdate) {
                         Text(if (checkingUpdate) "בודק..." else "עדכונים")
                     }
-                    TextButton(onClick = { showConversations = true }) { Text("שיחות") }
-                    TextButton(onClick = onSignOut) { Text("התנתקות") }
                 }
             }
 
+            if (!showProfile) {
             availableUpdate?.let { update ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -263,7 +283,9 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             updateMessage?.let {
                 Text(it, color = if (it.contains("מעודכנת")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
+            }
 
+            if (showProfile) {
             profile?.let {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -550,6 +572,8 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             }
             Text("אימות בשיחת טלפון דורש ספק טלפוניה נוסף. כרגע אימות SMS נתמך בפרויקט.")
             
+            }
+            if (!showProfile) {
             Text("חיפוש משתמשים", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = search,
@@ -658,6 +682,9 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     }
                 }
             }
+            }
+        }
+    }
         }
     }
 }
