@@ -167,10 +167,13 @@ fun ChatScreen(
         }
     }
 
+    // Realtime is the primary delivery path. Keep a lightweight foreground-only
+    // refresh as a fallback so messages still appear if a socket event is missed.
+    // This loop is cancelled as soon as the chat leaves the foreground.
     LaunchedEffect(conversationId, appResumed) {
         if (!appResumed) return@LaunchedEffect
         while (true) {
-            delay(15 * 60 * 1000L)
+            delay(5_000L)
             refreshMessages()
         }
     }

@@ -7,8 +7,10 @@ import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -169,7 +171,17 @@ class CallRepository {
         try {
             channel.subscribe()
             onSignals(loadSignals(callId))
-            changes.collect { onSignals(loadSignals(callId)) }
+            // WebRTC signaling must not depend on a single Realtime event.
+            // Poll only for the lifetime of an active call; IDs are de-duplicated by the UI.
+            val fallback = flow {
+                while (true) {
+                    delay(1_000L)
+                    emit(Unit)
+                }
+            }
+            kotlinx.coroutines.flow.merge(changes.map { Unit }, fallback).collect {
+                onSignals(loadSignals(callId))
+            }
         } finally {
             channel.unsubscribe()
         }
@@ -186,7 +198,19 @@ class CallRepository {
         try {
             channel.subscribe()
             onCallsChanged(incomingCalls())
-            kotlinx.coroutines.flow.merge(inserts.map { Unit }, updates.map { Unit }).collect {
+            // Realtime remains primary; this lightweight fallback catches missed
+            // inserts/updates while the Calls screen is active.
+            val fallback = flow {
+                while (true) {
+                    delay(2_500L)
+                    emit(Unit)
+                }
+            }
+            kotlinx.coroutines.flow.merge(
+                inserts.map { Unit },
+                updates.map { Unit },
+                fallback
+            ).collect {
                 onCallsChanged(incomingCalls())
             }
         } finally {
