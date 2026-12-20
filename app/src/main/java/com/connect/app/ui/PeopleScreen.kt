@@ -69,42 +69,6 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             busy = true
             try {
                 profile = repository.myProfile()
-                availableUpdate?.let { update ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("גרסה חדשה זמינה: ${update.version}", fontWeight = FontWeight.Bold)
-                        if (update.notes.isNotBlank()) Text(update.notes.take(1200))
-                        Button(
-                            enabled = !installingUpdate && !checkingUpdate && activity != null,
-                            onClick = {
-                                scope.launch {
-                                    installingUpdate = true
-                                    updateMessage = null
-                                    try {
-                                        UpdateManager.downloadAndInstall(
-                                            activity ?: throw IllegalStateException("לא ניתן לפתוח את מתקין העדכונים"),
-                                            update.apkUrl
-                                        )
-                                    } catch (error: Exception) {
-                                        updateMessage = error.message ?: "התקנת העדכון נכשלה"
-                                    } finally {
-                                        installingUpdate = false
-                                    }
-                                }
-                            }
-                        ) {
-                            if (installingUpdate) CircularProgressIndicator()
-                            else Text("הורדה והתקנה")
-                        }
-                    }
-                }
-            }
-            updateMessage?.let { Text(it, color = if (it.contains("מעודכנת")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
-
             profile?.let {
                     displayName = it.displayName
                     username = it.username.orEmpty()
@@ -178,6 +142,44 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 }
                 TextButton(onClick = { showConversations = true }) { Text("שיחות") }
                 TextButton(onClick = onSignOut) { Text("התנתקות") }
+            }
+
+            availableUpdate?.let { update ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("גרסה חדשה זמינה: ${update.version}", fontWeight = FontWeight.Bold)
+                        if (update.notes.isNotBlank()) Text(update.notes.take(1200))
+                        Button(
+                            enabled = !installingUpdate && !checkingUpdate && activity != null,
+                            onClick = {
+                                scope.launch {
+                                    installingUpdate = true
+                                    updateMessage = null
+                                    try {
+                                        UpdateManager.downloadAndInstall(
+                                            activity ?: throw IllegalStateException("לא ניתן לפתוח את מתקין העדכונים"),
+                                            update.apkUrl
+                                        )
+                                    } catch (error: Exception) {
+                                        updateMessage = error.message ?: "התקנת העדכון נכשלה"
+                                    } finally {
+                                        installingUpdate = false
+                                    }
+                                }
+                            }
+                        ) {
+                            if (installingUpdate) CircularProgressIndicator()
+                            else Text("הורדה והתקנה")
+                        }
+                    }
+                }
+            }
+            updateMessage?.let {
+                Text(it, color = if (it.contains("מעודכנת")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
 
             profile?.let {
