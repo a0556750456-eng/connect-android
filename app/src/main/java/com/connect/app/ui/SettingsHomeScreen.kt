@@ -31,7 +31,10 @@ fun SettingsHomeScreen(onSelect: (String) -> Unit) {
             "devices" to "מכשירים מקושרים|ניהול מכשירים מחוברים",
             "help" to "עזרה ותמיכה|מרכז עזרה, דיווח ומידע על האפליקציה"
         )
-        items.forEach { (key, value) ->\n            val parts = value.split("|", limit = 2)\n            val title = parts[0]\n            val description = parts.getOrElse(1) { "" }
+        items.forEach { (key, value) ->
+            val parts = value.split("|", limit = 2)
+            val title = parts[0]
+            val description = parts.getOrElse(1) { "" }
             Surface(
                 modifier = Modifier.fillMaxWidth().clickable { onSelect(key) },
                 shape = MaterialTheme.shapes.large,
