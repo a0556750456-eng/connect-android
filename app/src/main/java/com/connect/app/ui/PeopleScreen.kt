@@ -32,6 +32,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +79,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var showProfile by remember { mutableStateOf(false) }
     var showUpdates by remember { mutableStateOf(false) }
     var showCalls by remember { mutableStateOf(false) }
+    var settingsCategory by remember { mutableStateOf<String?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var installingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableStateOf(0) }
@@ -146,6 +148,10 @@ fun PeopleScreen(onSignOut: () -> Unit) {
         }
     }
 
+    BackHandler(enabled = showProfile && settingsCategory != null) {
+        settingsCategory = null
+    }
+
     LaunchedEffect(Unit) { refresh() }
 
     activeConversationId?.let { conversationId ->
@@ -187,7 +193,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 )
                 NavigationBarItem(
                     selected = showProfile,
-                    onClick = { showConversations = false; showProfile = true; showUpdates = false; showCalls = false },
+                    onClick = { showConversations = false; showProfile = true; showUpdates = false; showCalls = false; settingsCategory = null },
                     icon = { Text("⚙") },
                     label = { Text("הגדרות") }
                 )
@@ -206,7 +212,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 subtitle = "כאן יופיעו שיחות קוליות ושיחות וידאו, נכנסות ויוצאות.",
                 sections = listOf("שיחה חדשה", "שיחות אחרונות", "שיחות שלא נענו")
             )
-        } else if (showConversations) {
+        } else if (showProfile && settingsCategory != null && settingsCategory !in listOf("profile", "account")) {\n            PlaceholderSectionScreen(\n                title = settingsCategory.orEmpty(),\n                subtitle = "המסך נבנה כעת. הפעולות יחוברו לאחר השלמת מבנה האפליקציה.",\n                sections = when (settingsCategory) {\n                    "פרטיות" -> listOf("מי יכול לראות את הפרופיל שלי", "חסומים", "נראות וזמינות")\n                    "התראות" -> listOf("התראות הודעות", "צלילים", "התראות שיחות")\n                    "עזרה ותמיכה" -> listOf("מרכז עזרה", "דיווח על בעיה", "מידע על Connect")\n                    else -> listOf("הגדרות כלליות", "אפשרויות נוספות")\n                }\n            )\n        } else if (showConversations) {
             Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             ConversationsScreen(
                 chatRepository = chatRepository,
@@ -341,7 +347,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 }
             }
 
-            if (showAccountSettings) {
+            if (settingsCategory == "account" && showAccountSettings) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
@@ -469,7 +475,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                 )
             }
 
-            Text("תמונת פרופיל", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (settingsCategory == "profile") {\n            Text("תמונת פרופיל", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AsyncImage(
                     model = profile?.avatarPath?.let { repository.avatarUrl(it) },
@@ -599,7 +605,7 @@ fun PeopleScreen(onSignOut: () -> Unit) {
             phoneMessage?.let {
                 Text(it, color = if (phoneMessageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
-            Text("אימות בשיחת טלפון דורש ספק טלפוניה נוסף. כרגע אימות SMS נתמך בפרויקט.")
+            Text("אימות בשיחת טלפון דורש ספק טלפוניה נוסף. כרגע אימות SMS נתמך בפרויקט.")\n            } // profile settings section\n            } // settings category selected
             
             }
             if (!showProfile) {
