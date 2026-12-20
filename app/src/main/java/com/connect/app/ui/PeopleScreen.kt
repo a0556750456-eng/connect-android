@@ -398,17 +398,6 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
                 contacts = contacts,
                 modifier = Modifier.padding(innerPadding)
             )
-        } else if (showCalls) {
-            CallsScreen(
-                modifier = Modifier.padding(innerPadding),
-                contacts = contacts,
-                initialTarget = callTarget,
-                onBack = {
-                    callTarget = null
-                    showCalls = false
-                    showConversations = false
-                }
-            )
         } else if (showProfile && settingsCategory == "notifications") {
             NotificationSettingsScreen(
                 modifier = Modifier.padding(innerPadding),
@@ -1062,6 +1051,17 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
         }
     }
         }
+        CallsScreen(
+            modifier = Modifier.fillMaxSize(),
+            contacts = contacts,
+            initialTarget = callTarget,
+            visible = showCalls,
+            onBack = {
+                callTarget = null
+                showCalls = false
+                showConversations = false
+            }
+        )
     }
 }
 
