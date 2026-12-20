@@ -79,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatMessage
 import com.connect.app.data.ChatMessageCache
+import com.connect.app.data.ChatMediaCache
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.GroupMemberSummary
 import com.connect.app.data.GroupInviteSummary
@@ -94,6 +95,7 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 
 private data class PendingChatAttachment(
@@ -113,6 +115,7 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val messageCache = remember(context) { ChatMessageCache(context) }
+    val mediaCache = remember(context) { ChatMediaCache(context) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var appResumed by remember {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
@@ -180,6 +183,14 @@ fun ChatScreen(
     val filteredMessages = remember(messages, searchQuery) {
         if (searchQuery.isBlank()) messages
         else messages.filter { it.body.contains(searchQuery.trim(), ignoreCase = true) }
+    }
+
+    LaunchedEffect(conversationId) {
+        mediaCache.cleanup()
+        while (true) {
+            delay(6 * 60 * 60 * 1000L)
+            mediaCache.cleanup()
+        }
     }
 
     LaunchedEffect(conversationId) {
@@ -983,17 +994,20 @@ fun ChatScreen(
                                         } else Text("נתוני המיקום אינם תקינים")
                                     } else if (message.mediaPath != null) {
                                         if (message.messageType == "image") {
-                                            var imageUrl by remember(message.id) { mutableStateOf<String?>(null) }
+                                            var imageFile by remember(message.id) { mutableStateOf<File?>(null) }
+                                            var imageLoading by remember(message.id) { mutableStateOf(true) }
                                             LaunchedEffect(message.id, message.mediaPath) {
-                                                imageUrl = runCatching {
-                                                    chatRepository.createAttachmentUrl(message.mediaPath)
+                                                imageLoading = true
+                                                imageFile = runCatching {
+                                                    mediaCache.getImageFile(chatRepository, message.mediaPath)
                                                 }.getOrNull()
+                                                imageLoading = false
                                             }
-                                            if (imageUrl != null) {
+                                            if (imageFile != null) {
                                                 AsyncImage(
                                                     model = ImageRequest.Builder(context)
-                                                        .data(imageUrl)
-                                                        .memoryCachePolicy(CachePolicy.DISABLED)
+                                                        .data(imageFile)
+                                                        .memoryCacheKey("chat-image:${message.mediaPath}")
                                                         .diskCachePolicy(CachePolicy.DISABLED)
                                                         .build(),
                                                     contentDescription = message.body.ifBlank { "תמונה שנשלחה" },
@@ -1001,7 +1015,7 @@ fun ChatScreen(
                                                     contentScale = ContentScale.Fit
                                                 )
                                             } else {
-                                                Text("טוען תמונה...")
+                                                Text(if (imageLoading) "טוען תמונה..." else "לא ניתן לטעון את התמונה")
                                             }
                                         }
                                         Text(
