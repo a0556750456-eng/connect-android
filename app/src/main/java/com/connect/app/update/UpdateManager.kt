@@ -71,7 +71,7 @@ object UpdateManager {
         // Our published tags use "2.0.2-build.235", while versionName stays "2.0.2".
         // Compare the build suffix to Android's installed versionCode; comparing the
         // full tag as dotted semantic version incorrectly treats "2-build" as zero.
-        val releaseBuild = Regex("""(?:^|-)build[.-](\\d+)$""", RegexOption.IGNORE_CASE)
+        val releaseBuild = Regex("""(?:^|-)build[.-](\d+)$""", RegexOption.IGNORE_CASE)
             .find(releaseTag)
             ?.groupValues
             ?.getOrNull(1)
