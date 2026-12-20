@@ -2,6 +2,7 @@ package com.connect.app.data
 
 import android.content.Context
 import android.media.AudioManager
+import android.util.Log
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.Camera2Enumerator
@@ -89,12 +90,7 @@ class WebRtcCallEngine(
             localVideoTrack = factory.createVideoTrack("connect-camera", videoSource!!)
         }
 
-        val config = PeerConnection.RTCConfiguration(
-            listOf(
-                PeerConnection.IceServer.builder("stun:stun.l.google.com:19302")
-                    .createIceServer()
-            )
-        ).apply {
+        val config = PeerConnection.RTCConfiguration(CallIceServers.create()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         }
         peer = factory.createPeerConnection(config, this)
