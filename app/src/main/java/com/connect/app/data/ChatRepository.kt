@@ -449,9 +449,24 @@ eq("id", membership.conversationId)
                 gte("created_at", Instant.now().minusSeconds(48 * 60 * 60).toString())
             }
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
-            limit(100)
+            limit(150)
         }.decodeList<ChatMessage>()
         return newestFirst.reversed()
+    }
+
+    suspend fun loadMessagesAfter(conversationId: String, afterCreatedAt: String): List<ChatMessage> {
+        val cutoff = Instant.now().minusSeconds(48 * 60 * 60).toString()
+        return client.postgrest["messages"].select(
+            columns = Columns.list("id, conversation_id, sender_id, body, message_type, media_path, created_at")
+        ) {
+            filter {
+                eq("conversation_id", conversationId)
+                gte("created_at", cutoff)
+                gte("created_at", afterCreatedAt)
+            }
+            order("created_at", io.github.jan.supabase.postgrest.query.Order.ASCENDING)
+            limit(150)
+        }.decodeList<ChatMessage>()
     }
 
     suspend fun otherMemberLastReadAt(conversationId: String): String? {
