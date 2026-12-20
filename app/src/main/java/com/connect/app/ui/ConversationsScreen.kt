@@ -13,7 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -103,8 +111,13 @@ fun ConversationsScreen(
                     Text("ההודעות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text("השיחות וההודעות שלך", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Button(onClick = onNewChat, shape = MaterialTheme.shapes.medium) { Text("שיחה חדשה") }
-                TextButton(onClick = { refresh() }) { Text("רענון") }
+                FilledTonalButton(onClick = onNewChat, shape = MaterialTheme.shapes.medium) {
+                    Icon(Icons.Filled.AddComment, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("שיחה חדשה", modifier = Modifier.padding(start = 6.dp))
+                }
+                IconButton(onClick = { refresh() }) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "רענון שיחות")
+                }
             }
 
             OutlinedTextField(
@@ -113,6 +126,14 @@ fun ConversationsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 placeholder = { Text("חיפוש בשיחות") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchText.isNotBlank()) {
+                        IconButton(onClick = { searchText = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "ניקוי החיפוש")
+                        }
+                    }
+                },
                 shape = MaterialTheme.shapes.medium
             )
 
@@ -133,7 +154,17 @@ fun ConversationsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text(if (conversations.isEmpty()) "עדיין אין שיחות" else "לא נמצאו שיחות מתאימות")
+                    Icon(
+                        imageVector = Icons.Filled.Forum,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(52.dp)
+                    )
+                    Text(
+                        if (conversations.isEmpty()) "עדיין אין שיחות" else "לא נמצאו שיחות מתאימות",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Text(
                         if (conversations.isEmpty()) "פתח שיחה דרך אחד מאנשי הקשר שלך."
                         else "נסה לשנות את החיפוש או את מסנן ההודעות.",
