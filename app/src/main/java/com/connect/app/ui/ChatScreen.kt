@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
+import kotlinx.coroutines.delay
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -163,6 +164,14 @@ fun ChatScreen(
             throw error
         } catch (error: Exception) {
             errorText = error.message ?: "החיבור לעדכונים בזמן אמת נותק"
+        }
+    }
+
+    LaunchedEffect(conversationId, appResumed) {
+        if (!appResumed) return@LaunchedEffect
+        while (true) {
+            delay(15 * 60 * 1000L)
+            refreshMessages()
         }
     }
 
