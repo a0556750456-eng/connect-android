@@ -34,6 +34,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +68,21 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     val authRepository = remember { AuthRepository() }
     val chatRepository = remember { ChatRepository() }
     val callRepository = remember { CallRepository() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var appResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> appResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> appResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val scope = rememberCoroutineScope()
     var profile by remember { mutableStateOf<PublicProfile?>(null) }
     var contacts by remember { mutableStateOf<List<PublicProfile>>(emptyList()) }
@@ -170,10 +189,11 @@ fun PeopleScreen(onSignOut: () -> Unit) {
 
     LaunchedEffect(Unit) { refresh() }
 
-    // Keep incoming-call signaling active throughout the signed-in app.
-    // If a call arrives while the user is on another tab, open the calls screen.
-    LaunchedEffect(Unit) {
-        runCatching {
+    // Keep call signaling connected only while the app is visible.
+    // This releases the realtime socket in the background to reduce battery use.
+    LaunchedEffect(appResumed) {
+        if (!appResumed) return@LaunchedEffect
+        try {
             callRepository.observeIncomingCalls { calls ->
                 if (calls.isNotEmpty() && !showCallsState) {
                     selectedContact = null
@@ -185,8 +205,10 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     showUpdates = false
                 }
             }
-        }.onFailure {
-            message = it.message ?: "לא ניתן להאזין לשיחות נכנסות"
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            message = error.message ?: "לא ניתן להאזין לשיחות נכנסות"
         }
     }
 
