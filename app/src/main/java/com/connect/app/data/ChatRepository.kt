@@ -106,9 +106,7 @@ class ChatRepository {
                     columns = Columns.list("id, kind, title")
                 ) {
                     filter {
-                        filter {
-                            eq("id", membership.conversationId)
-                        }
+eq("id", membership.conversationId)
                     }
                     limit(1)
                 }.decodeList<ConversationRow>().firstOrNull() ?: return@runCatching null
@@ -119,10 +117,8 @@ class ChatRepository {
                     columns = Columns.list("conversation_id, user_id")
                 ) {
                     filter {
-                        filter {
-                            eq("conversation_id", conversation.id)
+eq("conversation_id", conversation.id)
                             neq("user_id", userId)
-                        }
                     }
                     limit(1)
                 }.decodeList<ConversationMemberRow>().firstOrNull() ?: return@runCatching null
@@ -131,9 +127,7 @@ class ChatRepository {
                     columns = Columns.list("id, username, display_name, bio, avatar_path")
                 ) {
                     filter {
-                        filter {
-                            eq("id", otherMember.userId)
-                        }
+eq("id", otherMember.userId)
                     }
                     limit(1)
                 }.decodeList<PublicProfile>().firstOrNull() ?: return@runCatching null
@@ -142,9 +136,7 @@ class ChatRepository {
                     columns = Columns.list("body, created_at")
                 ) {
                     filter {
-                        filter {
-                            eq("conversation_id", conversation.id)
-                        }
+eq("conversation_id", conversation.id)
                     }
                     order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
                     limit(1)
