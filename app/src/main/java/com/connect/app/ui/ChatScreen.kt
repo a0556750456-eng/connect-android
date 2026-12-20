@@ -36,12 +36,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -66,6 +69,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatMessage
 import com.connect.app.data.ChatRepository
+import com.connect.app.data.GroupMemberSummary
+import com.connect.app.data.PeopleRepository
+import com.connect.app.data.PublicProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -88,7 +94,8 @@ fun ChatScreen(
     conversationId: String,
     title: String,
     chatRepository: ChatRepository,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isGroup: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -125,6 +132,15 @@ fun ChatScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var otherMemberLastReadAt by remember(conversationId) { mutableStateOf<String?>(null) }
     var showConversationDetails by remember { mutableStateOf(false) }
+    var showGroupManagement by remember { mutableStateOf(false) }
+    var groupMembers by remember { mutableStateOf<List<GroupMemberSummary>>(emptyList()) }
+    var groupContacts by remember { mutableStateOf<List<PublicProfile>>(emptyList()) }
+    var selectedNewMembers by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var groupTitleEdit by remember { mutableStateOf(title) }
+    var groupDescriptionEdit by remember { mutableStateOf("") }
+    var groupBusy by remember { mutableStateOf(false) }
+    var groupError by remember { mutableStateOf<String?>(null) }
+    var groupSuccess by remember { mutableStateOf<String?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showWallpaperPicker by remember { mutableStateOf(false) }
     var wallpaperKey by remember(conversationId) {
@@ -154,6 +170,24 @@ fun ChatScreen(
         if (draftLoaded) {
             context.getSharedPreferences("connect_chat_drafts", Context.MODE_PRIVATE)
                 .edit().putString(conversationId, draft).apply()
+        }
+    }
+
+    fun loadGroupManagement() {
+        if (!isGroup) return
+        scope.launch {
+            groupBusy = true
+            groupError = null
+            try {
+                val details = chatRepository.loadGroupDetails(conversationId)
+                groupTitleEdit = details.title
+                groupDescriptionEdit = details.description
+                groupMembers = chatRepository.loadGroupMembers(conversationId)
+                groupContacts = PeopleRepository().contacts()
+                selectedNewMembers = emptySet()
+            } catch (error: Exception) {
+                groupError = error.message ?: "לא ניתן לטעון את פרטי הקבוצה"
+            } finally { groupBusy = false }
         }
     }
 
@@ -474,6 +508,128 @@ fun ChatScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showWallpaperPicker = false }) { Text("סגירה") } }
+        )
+    }
+
+    if (showGroupManagement && isGroup) {
+        AlertDialog(
+            onDismissRequest = { if (!groupBusy) showGroupManagement = false },
+            title = { Text("ניהול קבוצה") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val myGroupRole = groupMembers.firstOrNull { it.userId == myUserId }?.role
+                    val canManageGroup = myGroupRole == "owner" || myGroupRole == "admin"
+                    if (canManageGroup) {
+                    OutlinedTextField(value = groupTitleEdit, onValueChange = { groupTitleEdit = it.take(60) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("שם הקבוצה") }, singleLine = true)
+                    OutlinedTextField(value = groupDescriptionEdit, onValueChange = { groupDescriptionEdit = it.take(250) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("תיאור הקבוצה") }, minLines = 2, maxLines = 3)
+                    TextButton(enabled = !groupBusy, onClick = {
+                        scope.launch {
+                            groupBusy = true
+                            groupError = null
+                            try {
+                                chatRepository.updateGroupDetails(conversationId, groupTitleEdit, groupDescriptionEdit)
+                                groupSuccess = "פרטי הקבוצה נשמרו"
+                            } catch (error: Exception) {
+                                groupError = error.message ?: "שמירת פרטי הקבוצה נכשלה"
+                            } finally { groupBusy = false }
+                        }
+                    }) { Text("שמירת פרטים") }
+                    }
+
+                    Text("משתתפים (${groupMembers.size}/50)", fontWeight = FontWeight.SemiBold)
+                    groupMembers.forEach { member ->
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(member.displayName, fontWeight = FontWeight.Medium)
+                                Text(when (member.role) {
+                                    "owner" -> "בעלים"
+                                    "admin" -> "מנהל"
+                                    else -> "משתתף"
+                                }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (member.userId == myUserId && member.role != "owner") {
+                                TextButton(enabled = !groupBusy, onClick = {
+                                    scope.launch {
+                                        groupBusy = true
+                                        try {
+                                            chatRepository.removeGroupMember(conversationId, myUserId)
+                                            showGroupManagement = false
+                                            onBack()
+                                        } catch (error: Exception) {
+                                            groupError = error.message ?: "לא ניתן לצאת מהקבוצה"
+                                        } finally { groupBusy = false }
+                                    }
+                                }) { Text("יציאה") }
+                            } else if (member.userId != myUserId && member.role != "owner" &&
+                                (myGroupRole == "owner" || (myGroupRole == "admin" && member.role == "member"))) {
+                                TextButton(enabled = !groupBusy, onClick = {
+                                    scope.launch {
+                                        groupBusy = true
+                                        try {
+                                            chatRepository.removeGroupMember(conversationId, member.userId)
+                                            groupMembers = chatRepository.loadGroupMembers(conversationId)
+                                        } catch (error: Exception) {
+                                            groupError = error.message ?: "הסרת המשתתף נכשלה"
+                                        } finally { groupBusy = false }
+                                    }
+                                }) { Text("הסרה") }
+                            }
+                            if (groupMembers.any { it.userId == myUserId && it.role == "owner" } &&
+                                member.userId != myUserId && member.role != "owner") {
+                                TextButton(enabled = !groupBusy, onClick = {
+                                    scope.launch {
+                                        groupBusy = true
+                                        try {
+                                            chatRepository.setGroupMemberRole(conversationId, member.userId,
+                                                if (member.role == "admin") "member" else "admin")
+                                            groupMembers = chatRepository.loadGroupMembers(conversationId)
+                                        } catch (error: Exception) {
+                                            groupError = error.message ?: "עדכון התפקיד נכשל"
+                                        } finally { groupBusy = false }
+                                    }
+                                }) { Text(if (member.role == "admin") "הסר מנהל" else "מנהל") }
+                            }
+                        }
+                    }
+                    val currentMemberIds = groupMembers.map { it.userId }.toSet()
+                    val addableContacts = groupContacts.filter { it.id !in currentMemberIds }
+                    if (canManageGroup && addableContacts.isNotEmpty()) {
+                        Text("הוספת אנשי קשר", fontWeight = FontWeight.SemiBold)
+                        addableContacts.forEach { person ->
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = person.id in selectedNewMembers, onCheckedChange = { checked ->
+                                    selectedNewMembers = if (checked) selectedNewMembers + person.id else selectedNewMembers - person.id
+                                })
+                                Text(person.displayName.ifBlank { "משתמש Connect" })
+                            }
+                        }
+                        Button(enabled = !groupBusy && selectedNewMembers.isNotEmpty() &&
+                            groupMembers.size + selectedNewMembers.size <= 50, onClick = {
+                            scope.launch {
+                                groupBusy = true
+                                groupError = null
+                                try {
+                                    chatRepository.addGroupMembers(conversationId, selectedNewMembers.toList())
+                                    groupSuccess = "המשתתפים נוספו לקבוצה"
+                                    loadGroupManagement()
+                                } catch (error: Exception) {
+                                    groupError = error.message ?: "הוספת המשתתפים נכשלה"
+                                    groupBusy = false
+                                }
+                            }
+                        }) { Text("הוספה לקבוצה") }
+                    }
+                    groupSuccess?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    groupError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (groupBusy) CircularProgressIndicator()
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGroupManagement = false }) { Text("סגירה") } }
         )
     }
 

@@ -79,6 +79,24 @@ private data class UnreadMessageRow(
     @SerialName("sender_id") val senderId: String
 )
 
+data class GroupMemberSummary(
+    val userId: String,
+    val displayName: String,
+    val username: String?,
+    val role: String
+)
+
+data class GroupDetails(val title: String, val description: String)
+
+@Serializable
+private data class GroupMemberRow(
+    @SerialName("user_id") val userId: String,
+    @SerialName("member_role") val role: String
+)
+
+@Serializable
+private data class GroupDetailsRow(val title: String? = null, val description: String? = null)
+
 data class ConversationSummary(
     val conversationId: String,
     val displayName: String,
@@ -120,6 +138,73 @@ class ChatRepository {
                 })
             }
         ).decodeAs<String>()
+    }
+
+    suspend fun loadGroupMembers(conversationId: String): List<GroupMemberSummary> {
+        val rows = client.postgrest["conversation_members"].select(
+            columns = Columns.list("user_id, member_role")
+        ) {
+            filter { eq("conversation_id", conversationId) }
+            limit(50)
+        }.decodeList<GroupMemberRow>()
+        return rows.map { row ->
+            val profile = client.postgrest["profiles"].select(
+                columns = Columns.list("id, username, display_name, bio, avatar_path")
+            ) {
+                filter { eq("id", row.userId) }
+                limit(1)
+            }.decodeList<PublicProfile>().firstOrNull()
+            GroupMemberSummary(
+                userId = row.userId,
+                displayName = profile?.displayName?.ifBlank { "משתמש Connect" } ?: "משתמש Connect",
+                username = profile?.username,
+                role = row.role
+            )
+        }
+    }
+
+    suspend fun loadGroupDetails(conversationId: String): GroupDetails {
+        val row = client.postgrest["conversations"].select(
+            columns = Columns.list("title, description")
+        ) {
+            filter { eq("id", conversationId); eq("kind", "group") }
+            limit(1)
+        }.decodeList<GroupDetailsRow>().firstOrNull() ?: error("הקבוצה לא נמצאה")
+        return GroupDetails(row.title.orEmpty(), row.description.orEmpty())
+    }
+
+    suspend fun updateGroupDetails(conversationId: String, title: String, description: String) {
+        require(title.trim().length in 1..60) { "שם הקבוצה חייב להכיל 1 עד 60 תווים" }
+        require(description.trim().length <= 250) { "תיאור הקבוצה ארוך מדי" }
+        client.postgrest.rpc("update_group_details", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_title", title.trim())
+            put("p_description", description.trim())
+        })
+    }
+
+    suspend fun addGroupMembers(conversationId: String, memberIds: List<String>): Int {
+        require(memberIds.isNotEmpty() && memberIds.size <= 49) { "יש לבחור בין איש קשר אחד ל־49 אנשי קשר" }
+        return client.postgrest.rpc("add_group_members", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_member_ids", buildJsonArray { memberIds.distinct().forEach { add(JsonPrimitive(it)) } })
+        }).decodeAs<Int>()
+    }
+
+    suspend fun removeGroupMember(conversationId: String, userId: String) {
+        client.postgrest.rpc("remove_group_member", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_user_id", userId)
+        })
+    }
+
+    suspend fun setGroupMemberRole(conversationId: String, userId: String, role: String) {
+        require(role == "admin" || role == "member") { "תפקיד לא תקין" }
+        client.postgrest.rpc("set_group_member_role", buildJsonObject {
+            put("p_conversation_id", conversationId)
+            put("p_user_id", userId)
+            put("p_role", role)
+        })
     }
 
     suspend fun loadConversations(): List<ConversationSummary> {
