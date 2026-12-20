@@ -46,12 +46,39 @@ object UpdateManager {
                         it.optString("name").equals("Connect-release.apk", ignoreCase = true)
                     }
             } ?: throw IllegalStateException("הגרסה פורסמה ללא קובץ התקנה חתום")
-            val current = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
-            if (compareVersions(version, current) <= 0) null
+
+            val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+            val currentVersionName = packageInfo.versionName.orEmpty()
+            val currentBuild = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                packageInfo.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                packageInfo.versionCode.toLong()
+            }
+
+            if (!isNewerRelease(version, currentVersionName, currentBuild)) null
             else AppUpdate(version, json.optString("body"), apk.getString("browser_download_url"))
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun isNewerRelease(
+        releaseTag: String,
+        currentVersionName: String,
+        currentBuild: Long
+    ): Boolean {
+        // Our published tags use "2.0.2-build.235", while versionName stays "2.0.2".
+        // Compare the build suffix to Android's installed versionCode; comparing the
+        // full tag as dotted semantic version incorrectly treats "2-build" as zero.
+        val releaseBuild = Regex("""(?:^|-)build[.-](\\d+)$""", RegexOption.IGNORE_CASE)
+            .find(releaseTag)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toLongOrNull()
+
+        if (releaseBuild != null) return releaseBuild > currentBuild
+        return compareVersions(releaseTag, currentVersionName) > 0
     }
 
     suspend fun downloadAndInstall(
