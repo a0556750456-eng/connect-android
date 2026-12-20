@@ -106,6 +106,15 @@ fun StatusScreen(
         }
     }
 
+    fun markViewed(item: StatusItem) {
+        scope.launch {
+            runCatching { repository.markViewed(item.update.id) }
+            statuses = statuses.map { current ->
+                if (current.update.id == item.update.id) current.copy(viewedByMe = true) else current
+            }
+        }
+    }
+
     fun publishMedia(uri: Uri) {
         scope.launch {
             busy = true
@@ -152,22 +161,6 @@ fun StatusScreen(
             TextButton(onClick = { refresh() }, enabled = !loading) { Text("רענון") }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("הסטטוס שלך", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text("שתף משהו חדש עם אנשי הקשר", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                OutlinedButton(onClick = { showComposer = true }, enabled = !busy) {
-                    Text("הוספת עדכון")
-                }
-            }
-        }
-
         errorText?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
@@ -179,7 +172,6 @@ fun StatusScreen(
             ) { CircularProgressIndicator(modifier = Modifier.size(22.dp)) }
         }
 
-        Text("עדכונים", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         val currentUserId = remember { repository.currentUserId() }
         val groupedStatuses = statuses
             .groupBy { it.update.authorId }
@@ -201,9 +193,10 @@ fun StatusScreen(
                 val hasUnseen = group.any { !it.viewedByMe }
                 Column(
                     modifier = Modifier.width(76.dp).clickable {
+                        val firstUnseen = group.indexOfFirst { !it.viewedByMe }
+                        viewingIndex = if (firstUnseen >= 0) firstUnseen else 0
                         viewingStatuses = group
-                        viewingIndex = 0
-                        scope.launch { runCatching { repository.markViewed(group.first().update.id) } }
+                        markViewed(group[viewingIndex])
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -453,7 +446,7 @@ fun StatusScreen(
                                     modifier = Modifier.weight(1f).fillMaxHeight().clickable {
                                         if (viewingIndex > 0) {
                                             viewingIndex--
-                                            scope.launch { runCatching { repository.markViewed(sequence[viewingIndex].update.id) } }
+                                            markViewed(sequence[viewingIndex])
                                         }
                                     }
                                 )
@@ -461,7 +454,7 @@ fun StatusScreen(
                                     modifier = Modifier.weight(1f).fillMaxHeight().clickable {
                                         if (viewingIndex < sequence.lastIndex) {
                                             viewingIndex++
-                                            scope.launch { runCatching { repository.markViewed(sequence[viewingIndex].update.id) } }
+                                            markViewed(sequence[viewingIndex])
                                         } else {
                                             viewingStatuses = null
                                         }
