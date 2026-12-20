@@ -26,7 +26,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -97,7 +96,7 @@ fun CallsScreen(
                     scope.launch {
                         runCatching {
                             repository.sendSignal(call, "ice_candidate", buildJsonObject {
-                                put("sdpMid", candidate.sdpMid)
+                                put("sdpMid", JsonPrimitive(candidate.sdpMid ?: ""))
                                 put("sdpMLineIndex", JsonPrimitive(candidate.sdpMLineIndex))
                                 put("candidate", JsonPrimitive(candidate.sdp))
                             })
