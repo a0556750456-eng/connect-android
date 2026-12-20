@@ -84,7 +84,10 @@ class ChatMediaCache(context: Context) {
         if (!directory.exists()) return
         val now = System.currentTimeMillis()
         val files = directory.listFiles()?.filter { it.isFile }.orEmpty()
-        files.filter { now - it.lastModified() >= RETENTION_MILLIS || it.name.endsWith(".tmp") }
+        files.filter {
+            now - it.lastModified() >= RETENTION_MILLIS ||
+                (it.name.endsWith(".tmp") && now - it.lastModified() > TEMP_FILE_MAX_AGE_MILLIS)
+        }
             .forEach { it.delete() }
 
         val remaining = directory.listFiles()?.filter { it.isFile }.orEmpty()
@@ -107,5 +110,6 @@ class ChatMediaCache(context: Context) {
         private const val RETENTION_MILLIS = 48L * 60L * 60L * 1000L
         private const val MAX_IMAGE_BYTES = 20L * 1024L * 1024L
         private const val MAX_CACHE_BYTES = 120L * 1024L * 1024L
+        private const val TEMP_FILE_MAX_AGE_MILLIS = 10L * 60L * 1000L
     }
 }
