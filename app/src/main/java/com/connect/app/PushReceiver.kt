@@ -62,10 +62,10 @@ class PushReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val messages = NotificationChannel(
-            "connect_messages", "הודעות", NotificationManager.IMPORTANCE_HIGH
+            "connect_messages_v2", "הודעות", NotificationManager.IMPORTANCE_HIGH
         ).apply { description = "התראות על הודעות חדשות" }
         val calls = NotificationChannel(
-            "connect_calls_v2", "שיחות", NotificationManager.IMPORTANCE_HIGH
+            "connect_calls_v3", "שיחות", NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "צלצול לשיחות נכנסות"
             enableVibration(true)
