@@ -11,6 +11,10 @@ import android.widget.Toast
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
@@ -95,6 +99,19 @@ fun ChatScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var otherMemberLastReadAt by remember(conversationId) { mutableStateOf<String?>(null) }
     var showConversationDetails by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showWallpaperPicker by remember { mutableStateOf(false) }
+    var wallpaperKey by remember(conversationId) {
+        mutableStateOf(context.getSharedPreferences("connect_chat_wallpapers", Context.MODE_PRIVATE).getString(conversationId, "default") ?: "default")
+    }
+    val wallpaperOptions = listOf(
+        "default" to ("ברירת מחדל" to MaterialTheme.colorScheme.background),
+        "blue" to ("כחול עדין" to Color(0xFFE8F1FF)),
+        "green" to ("ירוק עדין" to Color(0xFFEAF5EC)),
+        "sand" to ("חול" to Color(0xFFF5EFE4)),
+        "dark" to ("כהה" to Color(0xFF20242B))
+    )
+    val chatBackground = wallpaperOptions.firstOrNull { it.first == wallpaperKey }?.second?.second ?: MaterialTheme.colorScheme.background
     var searchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     val filteredMessages = remember(messages, searchQuery) {
@@ -129,6 +146,30 @@ fun ChatScreen(
         }
     }
 
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            scope.launch {
+                uploading = true
+                try {
+                    val bytes = withContext(Dispatchers.IO) {
+                        ByteArrayOutputStream().use { output ->
+                            check(bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output)) { "לא ניתן לעבד את התמונה" }
+                            output.toByteArray()
+                        }
+                    }
+                    chatRepository.uploadAttachment(conversationId, "camera-" + System.currentTimeMillis() + ".jpg", "image/jpeg", bytes)
+                    messages = chatRepository.loadMessages(conversationId)
+                    errorText = null
+                } catch (error: Exception) {
+                    errorText = error.message ?: "שליחת התמונה נכשלה"
+                } finally {
+                    bitmap.recycle()
+                    uploading = false
+                }
+            }
+        }
+    }
 
     val attachmentPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -201,6 +242,34 @@ fun ChatScreen(
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
 
+    if (showWallpaperPicker) {
+        AlertDialog(
+            onDismissRequest = { showWallpaperPicker = false },
+            title = { Text("טפט לשיחה") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    wallpaperOptions.forEach { (key, option) ->
+                        TextButton(onClick = {
+                            wallpaperKey = key
+                            context.getSharedPreferences("connect_chat_wallpapers", Context.MODE_PRIVATE)
+                                .edit().putString(conversationId, key).apply()
+                            showWallpaperPicker = false
+                        }) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Surface(color = option.second, shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(2.dp)) {
+                                    Spacer(Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
+                                }
+                                Text(option.first)
+                                if (wallpaperKey == key) Text("✓")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showWallpaperPicker = false }) { Text("סגירה") } }
+        )
+    }
+
     if (showConversationDetails) {
         AlertDialog(
             onDismissRequest = { showConversationDetails = false },
@@ -219,7 +288,7 @@ fun ChatScreen(
         )
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(modifier = Modifier.fillMaxSize(), color = chatBackground) {
         Column(
             modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -228,14 +297,20 @@ fun ChatScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onBack) { Text("חזרה") }
+                TextButton(onClick = onBack) { Text("‹ חזרה") }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("שיחה אישית", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { searchOpen = !searchOpen; searchQuery = "" }) { Text(if (searchOpen) "סגירה" else "חיפוש") }
-                TextButton(onClick = { showConversationDetails = true }) { Text("פרטים") }
-                TextButton(onClick = { refreshMessages() }) { Text("רענון") }
+                Box {
+                    TextButton(onClick = { menuExpanded = true }) { Text("⋮") }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(text = { Text("חיפוש בהודעות") }, onClick = { menuExpanded = false; searchOpen = !searchOpen; searchQuery = "" })
+                        DropdownMenuItem(text = { Text("שינוי טפט") }, onClick = { menuExpanded = false; showWallpaperPicker = true })
+                        DropdownMenuItem(text = { Text("פרטי שיחה") }, onClick = { menuExpanded = false; showConversationDetails = true })
+                        DropdownMenuItem(text = { Text("רענון הודעות") }, onClick = { menuExpanded = false; refreshMessages() })
+                    }
+                }
             }
 
             if (searchOpen) {
@@ -381,11 +456,11 @@ fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TextButton(enabled = !uploading && !sending, onClick = { attachmentPicker.launch(arrayOf("image/*")) }) {
-                    Text(if (uploading) "מעלה..." else "תמונה")
+                TextButton(enabled = !uploading && !sending, onClick = { cameraLauncher.launch(null) }) {
+                    Text("📷")
                 }
                 TextButton(enabled = !uploading && !sending, onClick = { attachmentPicker.launch(arrayOf("*/*")) }) {
-                    Text("קובץ")
+                    Text("📎")
                 }
                 OutlinedTextField(
                     value = draft,
