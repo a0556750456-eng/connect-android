@@ -48,12 +48,14 @@ fun ChatScreen(
     var loading by remember(conversationId) { mutableStateOf(true) }
     var sending by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var otherMemberLastReadAt by remember(conversationId) { mutableStateOf<String?>(null) }
 
     fun refreshMessages() {
         scope.launch {
             try {
                 messages = chatRepository.loadMessages(conversationId)
                 chatRepository.markConversationRead(conversationId)
+                otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
                 errorText = null
             } catch (error: Exception) {
                 errorText = error.message ?: "לא הצלחנו לטעון את ההודעות"
@@ -70,6 +72,7 @@ fun ChatScreen(
                 chatRepository.observeNewMessages(conversationId) {
                     messages = chatRepository.loadMessages(conversationId)
                     chatRepository.markConversationRead(conversationId)
+                    otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
                     errorText = null
                 }
             } catch (error: Exception) {
@@ -129,11 +132,24 @@ fun ChatScreen(
                             ) {
                                 Column(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 9.dp)) {
                                     Text(message.body, color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(
-                                        message.createdAt.take(16).replace("T", " "),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            message.createdAt.take(16).replace("T", " "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (mine && messages.lastOrNull { it.senderId == myUserId }?.id == message.id) {
+                                            Text(
+                                                if (otherMemberLastReadAt != null &&
+                                                    runCatching {
+                                                        java.time.Instant.parse(otherMemberLastReadAt) >= java.time.Instant.parse(message.createdAt)
+                                                    }.getOrDefault(false)
+                                                ) " · נקרא" else " · נשלח",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
