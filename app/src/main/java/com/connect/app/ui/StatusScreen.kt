@@ -82,6 +82,8 @@ fun StatusScreen(
     var busy by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    var viewingGroups by remember { mutableStateOf<List<List<StatusItem>>>(emptyList()) }
+    var viewingGroupIndex by remember { mutableStateOf(0) }
     var viewingStatuses by remember { mutableStateOf<List<StatusItem>?>(null) }
     var viewingIndex by remember { mutableStateOf(0) }
     var forwardingStatus by remember { mutableStateOf<StatusUpdate?>(null) }
@@ -196,6 +198,8 @@ fun StatusScreen(
                     modifier = Modifier.width(76.dp).clickable {
                         val firstUnseen = group.indexOfFirst { !it.viewedByMe }
                         viewingIndex = if (firstUnseen >= 0) firstUnseen else 0
+                        viewingGroups = groupedStatuses
+                        viewingGroupIndex = groupedStatuses.indexOf(group)
                         viewingStatuses = group
                         markViewed(group[viewingIndex])
                     },
@@ -448,6 +452,12 @@ fun StatusScreen(
                                         if (viewingIndex > 0) {
                                             viewingIndex--
                                             markViewed(sequence[viewingIndex])
+                                        } else if (viewingGroupIndex > 0) {
+                                            viewingGroupIndex--
+                                            val previousGroup = viewingGroups[viewingGroupIndex]
+                                            viewingStatuses = previousGroup
+                                            viewingIndex = previousGroup.lastIndex
+                                            markViewed(previousGroup[viewingIndex])
                                         }
                                     }
                                 )
@@ -456,6 +466,13 @@ fun StatusScreen(
                                         if (viewingIndex < sequence.lastIndex) {
                                             viewingIndex++
                                             markViewed(sequence[viewingIndex])
+                                        } else if (viewingGroupIndex < viewingGroups.lastIndex) {
+                                            viewingGroupIndex++
+                                            val nextGroup = viewingGroups[viewingGroupIndex]
+                                            val firstUnseen = nextGroup.indexOfFirst { !it.viewedByMe }
+                                            viewingIndex = if (firstUnseen >= 0) firstUnseen else 0
+                                            viewingStatuses = nextGroup
+                                            markViewed(nextGroup[viewingIndex])
                                         } else {
                                             viewingStatuses = null
                                         }
