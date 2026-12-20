@@ -125,8 +125,8 @@ create policy "Visible statuses grant media access"
                   s.author_id = (select auth.uid())
                   or exists (
                       select 1 from public.contact_links c
-                      where c.owner_id = s.author_id
-                        and c.contact_id = (select auth.uid())
+                      where c.owner_id = (select auth.uid())
+                          and c.contact_id = s.author_id
                   )
               )
         )
