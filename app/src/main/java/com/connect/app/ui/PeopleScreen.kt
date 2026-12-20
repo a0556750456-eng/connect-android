@@ -378,10 +378,8 @@ fun PeopleScreen(onDarkThemeChange: (Boolean) -> Unit, onSignOut: () -> Unit) {
         }
     ) { innerPadding ->
         if (showUpdates) {
-            PlaceholderSectionScreen(
-                title = "עדכונים",
-                subtitle = "עדכוני סטטוס עדיין אינם זמינים. לא מוצגים כאן פריטים מדומים.",
-                sections = listOf("פרסום סטטוס — עדיין לא זמין", "צפייה בעדכונים — עדיין לא זמין", "ניהול עדכונים — עדיין לא זמין"),
+            StatusScreen(
+                contacts = contacts,
                 modifier = Modifier.padding(innerPadding)
             )
         } else if (showCalls) {
