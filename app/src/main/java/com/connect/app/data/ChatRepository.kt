@@ -5,6 +5,7 @@ import io.github.jan.supabase.realtime.PostgresAction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerialName
+import java.time.Instant
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -134,6 +135,15 @@ class ChatRepository {
             order("created_at")
             limit(100)
         }.decodeList<ChatMessage>()
+    }
+
+    suspend fun markConversationRead(conversationId: String) {
+        client.postgrest["conversation_members"].update({
+            set("last_read_at", Instant.now().toString())
+        }) {
+            eq("conversation_id", conversationId)
+            eq("user_id", currentUserId())
+        }
     }
 
     suspend fun sendTextMessage(conversationId: String, text: String) {
