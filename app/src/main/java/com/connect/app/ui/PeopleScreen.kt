@@ -1,6 +1,12 @@
 package com.connect.app.ui
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.app.NotificationManager
+import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +50,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
@@ -1151,6 +1158,37 @@ private fun PermissionSettingsScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var refresh by remember { mutableStateOf(0) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    val notificationsEnabled = notificationPermissionGranted && notificationManager.areNotificationsEnabled()
+    val microphoneGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    val cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    val fullScreenAllowed = Build.VERSION.SDK_INT < 34 || notificationManager.canUseFullScreenIntent()
+    val installAllowed = context.packageManager.canRequestPackageInstalls()
+    val batteryUnrestricted = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+
+    val requiredRuntimePermissions = buildList {
+        if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionGranted) add(Manifest.permission.POST_NOTIFICATIONS)
+        if (!microphoneGranted) add(Manifest.permission.RECORD_AUDIO)
+        if (!cameraGranted) add(Manifest.permission.CAMERA)
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { refresh++ }
+
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1160,27 +1198,108 @@ private fun PermissionSettingsScreen(
             Text("פרטיות והרשאות", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
         Text(
-            "אפשר לבדוק ולשנות כאן את הרשאות Connect דרך בקרת ההרשאות של Android.",
+            "כאן אפשר לבדוק אילו הרשאות Connect קיבלה. מצלמה ומיקרופון נדרשים לשיחות; התראות נדרשות לקבלת הודעות ושיחות כשהאפליקציה ברקע. אפשר לאשר רק את מה שנוח לך.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("הרשאות האפליקציה", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("מיקרופון, מצלמה, אנשי קשר והרשאות נוספות.")
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("הרשאות בזמן שימוש", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                PermissionStatusRow("התראות", "קבלת הודעות ועדכוני שיחות", notificationsEnabled)
+                PermissionStatusRow("מיקרופון", "שיחות קול ווידאו", microphoneGranted)
+                PermissionStatusRow("מצלמה", "שיחות וידאו וצילום מתוך האפליקציה", cameraGranted)
+
                 Button(
                     onClick = {
-                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                            data = android.net.Uri.parse("package:" + context.packageName)
+                        if (requiredRuntimePermissions.isNotEmpty()) {
+                            permissionLauncher.launch(requiredRuntimePermissions.toTypedArray())
                         }
-                        context.startActivity(intent)
+                    },
+                    enabled = requiredRuntimePermissions.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (requiredRuntimePermissions.isEmpty()) "כל ההרשאות בזמן שימוש אושרו" else "בקשת ההרשאות החסרות")
+                }
+                TextButton(
+                    onClick = {
+                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        })
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("פתיחת הרשאות Android") }
+                ) { Text("ניהול הגדרות התראות") }
             }
         }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("הרשאות מיוחדות", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                PermissionStatusRow("הצגה במסך נעילה", "הצגת מסך שיחה נכנסת מעל מסך הנעילה", fullScreenAllowed)
+                if (Build.VERSION.SDK_INT >= 34 && !fullScreenAllowed) {
+                    TextButton(
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                data = android.net.Uri.parse("package:" + context.packageName)
+                            })
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("אישור התראות מסך מלא") }
+                }
+                PermissionStatusRow("התקנת עדכונים", "מאפשר ל-Connect לפתוח התקנת APK מתוך מרכז העדכונים", installAllowed)
+                if (!installAllowed) {
+                    TextButton(
+                        onClick = {
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                                data = android.net.Uri.parse("package:" + context.packageName)
+                            })
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("אישור התקנת עדכונים") }
+                }
+                PermissionStatusRow("פעילות ברקע", "הגדרות חיסכון בסוללה עשויות לעכב התראות ושיחות", batteryUnrestricted)
+                TextButton(
+                    onClick = { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("פתיחת הגדרות חיסכון בסוללה") }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceVariant
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("הרשאות שלא נדרשות כרגע", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("מיקום, יומן שיחות, SMS ואנשי קשר במכשיר אינם בשימוש בגרסה הנוכחית, ולכן Connect לא תבקש אותם. אנשי הקשר בתוך Connect מנוהלים בחשבון האפליקציה ואינם דורשים גישה לספר הטלפונים.")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionStatusRow(title: String, description: String, granted: Boolean) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            if (granted) "מאושר" else "לא מאושר",
+            color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelMedium
+        )
     }
 }
