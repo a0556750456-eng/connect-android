@@ -47,11 +47,10 @@ class ChatMessageCache(context: Context) {
         withContext(Dispatchers.IO) {
             directory.mkdirs()
             val cutoff = Instant.now().minusSeconds(48 * 60 * 60)
-            val fresh = messages.asSequence()
+            val fresh = messages
                 .filter { runCatching { Instant.parse(it.createdAt).isAfter(cutoff) }.getOrDefault(false) }
                 .distinctBy { it.id }
                 .takeLast(MAX_MESSAGES)
-                .toList()
             val file = cacheFile(userId, conversationId)
             if (fresh.isEmpty()) {
                 file.delete()
