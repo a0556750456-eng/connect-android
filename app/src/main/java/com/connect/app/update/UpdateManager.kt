@@ -29,6 +29,8 @@ object UpdateManager {
             connectTimeout = 15000
             readTimeout = 15000
             setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "Connect-Android-Updater")
+            setRequestProperty("Cache-Control", "no-cache")
             setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         }
         try {
@@ -77,9 +79,14 @@ object UpdateManager {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(activity, null, "Connect-update.apk")
         val id = manager.enqueue(request)
+        val startedAt = System.currentTimeMillis()
 
         while (true) {
-            delay(600)
+            delay(900)
+            if (System.currentTimeMillis() - startedAt > 10 * 60 * 1000L) {
+                manager.remove(id)
+                throw IllegalStateException("ההורדה ארכה יותר מדי זמן. בדוק את החיבור ונסה שוב.")
+            }
             val query = DownloadManager.Query().setFilterById(id)
             manager.query(query).use { cursor ->
                 if (!cursor.moveToFirst()) throw IllegalStateException("ההורדה לא נמצאה")
@@ -87,12 +94,16 @@ object UpdateManager {
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         val uri = manager.getUriForDownloadedFile(id)
                             ?: throw IllegalStateException("לא ניתן לפתוח את קובץ העדכון")
-                        activity.startActivity(
-                            Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, "application/vnd.android.package-archive")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                        )
+                        try {
+                            activity.startActivity(
+                                Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "application/vnd.android.package-archive")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                            )
+                        } catch (error: android.content.ActivityNotFoundException) {
+                            throw IllegalStateException("Android לא מצא מתקין חבילות. פתח את הקובץ Connect-update.apk ממנהל הקבצים.", error)
+                        }
                         return
                     }
                     DownloadManager.STATUS_FAILED -> {
