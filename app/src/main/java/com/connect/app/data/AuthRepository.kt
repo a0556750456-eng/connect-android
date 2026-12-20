@@ -38,11 +38,13 @@ class AuthRepository {
         }
     }
 
-    suspend fun deleteAccount(currentPassword: String) {
+    suspend fun deleteAccount(currentPassword: String? = null) {
         check(currentEmail() != null) { "לא נמצא חשבון מחובר" }
         SupabaseProvider.client.functions.invoke(
             function = "delete-account",
-            body = buildJsonObject { put("currentPassword", currentPassword) }
+            body = buildJsonObject {
+                if (!currentPassword.isNullOrBlank()) put("currentPassword", currentPassword)
+            }
         )
         auth.signOut()
     }
