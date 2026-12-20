@@ -35,6 +35,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import org.webrtc.IceCandidate
+import java.time.Instant
 
 @Composable
 fun CallsScreen(
@@ -222,6 +223,14 @@ fun CallsScreen(
         while (true) {
             kotlinx.coroutines.delay(1200)
             val latest = runCatching { repository.getCall(call.id) }.getOrNull() ?: continue
+            val expired = latest.status == "ringing" &&
+                runCatching { Instant.parse(latest.expiresAt).isBefore(Instant.now()) }.getOrDefault(false)
+            if (expired) {
+                runCatching { repository.setCallStatus(call.id, "missed") }
+                status = "השיחה לא נענתה בזמן"
+                closeCall()
+                break
+            }
             when (latest.status) {
                 "accepted" -> {
                     remoteAnswered = true
