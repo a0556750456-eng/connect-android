@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   assemble:
     runs-on: ubuntu-latest
@@ -42,6 +45,19 @@ jobs:
       - name: Build signed release APK
         if: ${{ github.event_name != 'pull_request' && env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         run: gradle assembleRelease
+
+      - name: Prepare release APK
+        if: ${{ success() && github.event_name == 'push' && env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        run: cp app/build/outputs/apk/release/app-release.apk Connect-release.apk
+
+      - name: Publish GitHub release
+        if: ${{ success() && github.event_name == 'push' && env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.${{ github.run_number }}
+          name: Connect 0.2.${{ github.run_number }}
+          generate_release_notes: true
+          files: Connect-release.apk
 
       - name: Upload debug APK
         if: ${{ success() }}
