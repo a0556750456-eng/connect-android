@@ -12,6 +12,8 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable
 private data class DirectConversationParams(
@@ -83,7 +85,7 @@ class ChatRepository {
         require(otherUserId != currentUserId()) { "אי אפשר לפתוח שיחה עם החשבון שלך" }
         return client.postgrest.rpc(
             function = "create_direct_conversation",
-            parameters = DirectConversationParams(otherUserId)
+            parameters = buildJsonObject { put("p_other_user_id", otherUserId) }
         ).decodeAs<String>()
     }
 
@@ -92,8 +94,10 @@ class ChatRepository {
         val memberships = client.postgrest["conversation_members"].select(
             columns = Columns.list("conversation_id, user_id, last_read_at")
         ) {
-            eq("user_id", userId)
+            filter {
+                eq("user_id", userId)
             limit(200)
+            }
         }.decodeList<ConversationMemberRow>()
 
         return memberships.mapNotNull { membership ->
@@ -165,9 +169,11 @@ class ChatRepository {
         val newestFirst = client.postgrest["messages"].select(
             columns = Columns.list("id, conversation_id, sender_id, body, message_type, media_path, created_at")
         ) {
-            eq("conversation_id", conversationId)
+            filter {
+                eq("conversation_id", conversationId)
             order("created_at", io.github.jan.supabase.postgrest.query.Order.DESCENDING)
             limit(100)
+            }
         }.decodeList<ChatMessage>()
         return newestFirst.reversed()
     }
@@ -176,9 +182,11 @@ class ChatRepository {
         val otherMember = client.postgrest["conversation_members"].select(
             columns = Columns.list("conversation_id, user_id, last_read_at")
         ) {
-            eq("conversation_id", conversationId)
-            neq("user_id", currentUserId())
+            filter {
+                eq("conversation_id", conversationId)
+                neq("user_id", currentUserId())
             limit(1)
+            }
         }.decodeList<ConversationMemberRow>().firstOrNull()
         return otherMember?.lastReadAt
     }
@@ -187,8 +195,10 @@ class ChatRepository {
         client.postgrest["conversation_members"].update({
             set("last_read_at", Instant.now().toString())
         }) {
-            eq("conversation_id", conversationId)
-            eq("user_id", currentUserId())
+            filter {
+                eq("conversation_id", conversationId)
+                eq("user_id", currentUserId())
+            }
         }
     }
 
@@ -225,18 +235,17 @@ class ChatRepository {
     }
 
     suspend fun observeNewMessages(conversationId: String, onChange: suspend () -> Unit) {
-        val channel = client.realtime.createChannel("chat-$conversationId")
+        val channel = client.realtime.channel("chat-$conversationId")
         val changes: Flow<PostgresAction.Insert> =
             channel.postgresChangeFlow<PostgresAction.Insert>(schema = "public") {
                 table = "messages"
                 filter = "conversation_id=eq.$conversationId"
             }
         try {
-            client.realtime.connect()
-            channel.join(blockUntilJoined = true)
+            channel.subscribe()
             changes.collect { onChange() }
         } finally {
-            channel.leave()
+            channel.unsubscribe()
         }
     }
 }
