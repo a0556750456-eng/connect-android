@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +15,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import coil.compose.AsyncImage
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +28,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,7 +88,36 @@ fun PeopleScreen(onSignOut: () -> Unit) {
     var showDeleteDialog by remember { mutableStateOf(false) }
     var deletePassword by remember { mutableStateOf("") }
     var deleteConfirmation by remember { mutableStateOf("") }
-    val activity = LocalContext.current as? ComponentActivity
+    var phoneNumber by remember { mutableStateOf("") }
+    var pendingPhone by remember { mutableStateOf<String?>(null) }
+    var phoneCode by remember { mutableStateOf("") }
+    var phoneBusy by remember { mutableStateOf(false) }
+    var phoneMessage by remember { mutableStateOf<String?>(null) }
+    var phoneMessageIsError by remember { mutableStateOf(false) }
+    var avatarBusy by remember { mutableStateOf(false) }
+    var avatarMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val activity = context as? ComponentActivity
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                avatarBusy = true
+                avatarMessage = null
+                try {
+                    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("לא ניתן לקרוא את התמונה")
+                    repository.uploadMyAvatar(bytes, mime)
+                    profile = repository.myProfile()
+                    avatarMessage = "תמונת הפרופיל עודכנה"
+                } catch (error: Exception) {
+                    avatarMessage = error.message ?: "לא הצלחנו לעדכן תמונה"
+                } finally {
+                    avatarBusy = false
+                }
+            }
+        }
+    }
 
     fun refresh() {
         scope.launch {
@@ -234,10 +270,22 @@ fun PeopleScreen(onSignOut: () -> Unit) {
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text(it.displayName.ifBlank { "הפרופיל שלי" }, fontWeight = FontWeight.SemiBold)
-                        Text(it.username?.let { name -> "@$name" } ?: "עדיין לא הוגדר שם משתמש")
-                        if (it.bio.isNotBlank()) Text(it.bio)
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        AsyncImage(
+                            model = repository.avatarUrl(it.avatarPath),
+                            contentDescription = "תמונת פרופיל",
+                            modifier = Modifier.size(72.dp).clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                        Column {
+                            Text(it.displayName.ifBlank { "הפרופיל שלי" }, fontWeight = FontWeight.SemiBold)
+                            Text(it.username?.let { name -> "@$name" } ?: "עדיין לא הוגדר שם משתמש")
+                            if (it.bio.isNotBlank()) Text(it.bio)
+                        }
                     }
                 }
             }
