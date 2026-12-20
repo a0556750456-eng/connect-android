@@ -3,6 +3,8 @@ package com.connect.app.data
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.postgrest
 
 @Serializable
 data class PublicProfile(
@@ -21,7 +23,7 @@ private data class ContactLink(
 
 class PeopleRepository {
     private val client get() = SupabaseProvider.client
-    private val auth get() = client.gotrue
+    private val auth get() = client.auth
     private val profileColumns = Columns.list("id, username, display_name, bio, avatar_path")
 
     fun currentUserId(): String? = auth.currentSessionOrNull()?.user?.id
