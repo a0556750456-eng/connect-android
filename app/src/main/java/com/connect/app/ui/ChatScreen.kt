@@ -94,6 +94,12 @@ fun ChatScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var otherMemberLastReadAt by remember(conversationId) { mutableStateOf<String?>(null) }
     var showConversationDetails by remember { mutableStateOf(false) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredMessages = remember(messages, searchQuery) {
+        if (searchQuery.isBlank()) messages
+        else messages.filter { it.body.contains(searchQuery.trim(), ignoreCase = true) }
+    }
 
     fun refreshMessages() {
         scope.launch {
@@ -214,8 +220,23 @@ fun ChatScreen(
                     Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("שיחה אישית", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                TextButton(onClick = { searchOpen = !searchOpen; searchQuery = "" }) { Text(if (searchOpen) "סגירה" else "חיפוש") }
                 TextButton(onClick = { showConversationDetails = true }) { Text("פרטים") }
                 TextButton(onClick = { refreshMessages() }) { Text("רענון") }
+            }
+
+            if (searchOpen) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it.take(120) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("חיפוש בהודעות...") }
+                )
+                if (searchQuery.isNotBlank()) {
+                    Text("נמצאו ${filteredMessages.size} תוצאות", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
 
             when {
@@ -232,12 +253,20 @@ fun ChatScreen(
                     Text("זאת תחילת השיחה")
                     Text("שלח הודעה כדי להתחיל לדבר.", style = MaterialTheme.typography.bodySmall)
                 }
-                else -> LazyColumn(
+                else -> if (filteredMessages.isEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(if (searchQuery.isBlank()) "אין הודעות להצגה" else "לא נמצאו הודעות מתאימות")
+                    }
+                } else LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(messages, key = { it.id }) { message ->
+                    items(filteredMessages, key = { it.id }) { message ->
                         val mine = message.senderId == myUserId
                         Row(
                             modifier = Modifier.fillMaxWidth(),
