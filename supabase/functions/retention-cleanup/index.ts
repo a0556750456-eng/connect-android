@@ -57,6 +57,12 @@ Deno.serve(async (req: Request) => {
       if (oldMessages.length < batchSize) break;
     }
 
+    const { data: staleConversations, error: conversationsError } = await admin.rpc(
+      "cleanup_stale_conversations",
+      { p_cutoff: cutoff, p_dry_run: dryRun },
+    );
+    if (conversationsError) throw conversationsError;
+
     const { count: eligibleSignals, error: signalCountError } = await admin.from("call_signals")
       .select("id", { count: "exact", head: true }).lt("created_at", cutoff);
     if (signalCountError) throw signalCountError;
@@ -76,9 +82,11 @@ Deno.serve(async (req: Request) => {
 
     return new Response(JSON.stringify({
       ok: true, dryRun, cutoff, eligibleMessages, eligibleFiles,
+      eligibleConversations: staleConversations ?? 0,
       eligibleSignals: eligibleSignals ?? 0, eligibleCalls: eligibleCalls ?? 0,
-      deletedMessages, deletedFiles, deletedSignals, deletedCalls,
-      retained: ["auth.users", "profiles", "contact_links", "conversations", "conversation_members", "push_devices", "verified_phone_directory", "avatars"],
+      deletedMessages, deletedFiles, deletedConversations: dryRun ? 0 : (staleConversations ?? 0),
+      deletedSignals, deletedCalls,
+      retained: ["auth.users", "profiles", "contact_links", "push_devices", "verified_phone_directory", "avatars"],
     }), { status: 200, headers });
   } catch (error) {
     console.error("retention cleanup failed", error);
