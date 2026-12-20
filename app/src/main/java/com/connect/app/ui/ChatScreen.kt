@@ -33,6 +33,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +62,21 @@ fun ChatScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var appResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> appResumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> appResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val listState = rememberLazyListState()
     val myUserId = remember { runCatching { chatRepository.currentUserId() }.getOrDefault("") }
     var messages by remember(conversationId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
@@ -112,19 +131,20 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(conversationId) {
+    LaunchedEffect(conversationId, appResumed) {
+        if (!appResumed) return@LaunchedEffect
         refreshMessages()
-        launch {
-            try {
-                chatRepository.observeNewMessages(conversationId) {
-                    messages = chatRepository.loadMessages(conversationId)
-                    chatRepository.markConversationRead(conversationId)
-                    otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
-                    errorText = null
-                }
-            } catch (error: Exception) {
-                errorText = error.message ?: "החיבור לעדכונים בזמן אמת נותק"
+        try {
+            chatRepository.observeNewMessages(conversationId) {
+                messages = chatRepository.loadMessages(conversationId)
+                chatRepository.markConversationRead(conversationId)
+                otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
+                errorText = null
             }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            errorText = error.message ?: "החיבור לעדכונים בזמן אמת נותק"
         }
     }
 
