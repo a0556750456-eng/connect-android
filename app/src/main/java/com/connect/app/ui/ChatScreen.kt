@@ -265,7 +265,7 @@ fun ChatScreen(
                     conversationId, firstLocation.latitude, firstLocation.longitude, live = true
                 ) ?: error("לא ניתן להתחיל שיתוף מיקום")
                 liveLocationMessageId = messageId
-                messages = chatRepository.loadMessages(conversationId)
+                refreshMessages(fullSync = true)
                 val endAt = System.currentTimeMillis() + 15 * 60 * 1000L
                 while (isActive && System.currentTimeMillis() < endAt) {
                     kotlinx.coroutines.delay(15000)
@@ -273,11 +273,11 @@ fun ChatScreen(
                     val location = getCurrentChatLocation(context)
                         ?: error("לא הצלחנו לעדכן את המיקום. השיתוף הופסק.")
                     chatRepository.updateLiveLocationMessage(messageId, location.latitude, location.longitude)
-                    messages = chatRepository.loadMessages(conversationId)
+                    refreshMessages(fullSync = true)
                 }
                 chatRepository.endLiveLocationMessage(messageId)
                 liveLocationMessageId = null
-                messages = chatRepository.loadMessages(conversationId)
+                refreshMessages(fullSync = true)
                 if (isActive) errorText = "שיתוף המיקום הסתיים לאחר 15 דקות"
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
@@ -290,7 +290,7 @@ fun ChatScreen(
             } finally {
                 liveLocationActive = false
                 liveLocationJob = null
-                messages = runCatching { chatRepository.loadMessages(conversationId) }.getOrDefault(messages)
+                refreshMessages(fullSync = true)
             }
         }
     }
@@ -304,7 +304,7 @@ fun ChatScreen(
         if (messageId != null) {
             scope.launch {
                 runCatching { chatRepository.endLiveLocationMessage(messageId) }
-                messages = chatRepository.loadMessages(conversationId)
+                refreshMessages(fullSync = true)
             }
         }
     }
@@ -325,7 +325,7 @@ fun ChatScreen(
                         chatRepository.sendLocationMessage(
                             conversationId, location.latitude, location.longitude, live = false
                         )
-                        messages = chatRepository.loadMessages(conversationId)
+                        refreshMessages(fullSync = true)
                         errorText = null
                     } catch (error: Exception) {
                         errorText = error.message ?: "שליחת המיקום נכשלה"
@@ -357,7 +357,7 @@ fun ChatScreen(
                         chatRepository.sendLocationMessage(
                             conversationId, location.latitude, location.longitude, live = false
                         )
-                        messages = chatRepository.loadMessages(conversationId)
+                        refreshMessages(fullSync = true)
                         errorText = null
                     } catch (error: Exception) {
                         errorText = error.message ?: "שליחת המיקום נכשלה"
@@ -1172,7 +1172,7 @@ fun ChatScreen(
                                     chatRepository.sendTextMessage(conversationId, text)
                                     draft = ""
                                 }
-                                messages = chatRepository.loadMessages(conversationId)
+                                refreshMessages(fullSync = true)
                                 errorText = null
                             } catch (error: Exception) {
                                 errorText = error.message ?: "השליחה נכשלה"
