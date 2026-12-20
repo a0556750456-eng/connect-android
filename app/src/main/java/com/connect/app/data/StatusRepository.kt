@@ -44,14 +44,16 @@ private data class NewStatusUpdate(
 
 @Serializable
 private data class StatusView(
-    @SerialName("status_id") val statusId: String,
-    @SerialName("viewer_id") val viewerId: String
+    @SerialName("status_id") val statusId: String = "",
+    @SerialName("viewer_id") val viewerId: String = ""
 )
 
 class StatusRepository {
     private val client get() = SupabaseProvider.client
     private val userId get() = client.auth.currentSessionOrNull()?.user?.id
         ?: error("צריך להתחבר מחדש לחשבון")
+
+    fun currentUserId(): String = userId
 
     suspend fun loadStatuses(): List<StatusItem> {
         val now = Instant.now().toString()
