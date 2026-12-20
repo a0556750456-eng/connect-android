@@ -78,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.connect.app.data.ChatMessage
+import com.connect.app.data.ChatMessageCache
 import com.connect.app.data.ChatRepository
 import com.connect.app.data.GroupMemberSummary
 import com.connect.app.data.GroupInviteSummary
@@ -111,6 +112,7 @@ fun ChatScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val messageCache = remember(context) { ChatMessageCache(context) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var appResumed by remember {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
@@ -217,13 +219,31 @@ fun ChatScreen(
         }
     }
 
-    fun refreshMessages() {
+    fun refreshMessages(fullSync: Boolean = false, refreshExtras: Boolean = false) {
         scope.launch {
             try {
-                messages = chatRepository.loadMessages(conversationId)
-                groupPolls = if (isGroup) chatRepository.loadGroupPolls(conversationId) else emptyList()
-                chatRepository.markConversationRead(conversationId)
-                otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
+                val current = messages
+                val newestTimestamp = current.lastOrNull()?.createdAt
+                val incoming = if (!fullSync && !newestTimestamp.isNullOrBlank()) {
+                    chatRepository.loadMessagesAfter(conversationId, newestTimestamp)
+                } else {
+                    chatRepository.loadMessages(conversationId)
+                }
+                val merged = if (fullSync) {
+                    incoming
+                } else {
+                    (current + incoming)
+                        .distinctBy { it.id }
+                        .sortedBy { it.createdAt }
+                        .takeLast(150)
+                }
+                messages = merged
+                messageCache.write(myUserId, conversationId, merged)
+                if (refreshExtras) {
+                    groupPolls = if (isGroup) chatRepository.loadGroupPolls(conversationId) else emptyList()
+                    chatRepository.markConversationRead(conversationId)
+                    otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
+                }
                 errorText = null
             } catch (error: Exception) {
                 errorText = error.message ?: "לא הצלחנו לטעון את ההודעות"
@@ -461,13 +481,16 @@ fun ChatScreen(
 
     LaunchedEffect(conversationId, appResumed) {
         if (!appResumed) return@LaunchedEffect
-        refreshMessages()
+        val cachedMessages = messageCache.read(myUserId, conversationId)
+        if (cachedMessages.isNotEmpty()) {
+            messages = cachedMessages
+            loading = false
+        }
+        refreshMessages(fullSync = cachedMessages.isEmpty(), refreshExtras = true)
         try {
             chatRepository.observeNewMessages(conversationId) {
-                messages = chatRepository.loadMessages(conversationId)
-                chatRepository.markConversationRead(conversationId)
-                otherMemberLastReadAt = chatRepository.otherMemberLastReadAt(conversationId)
-                errorText = null
+                // Realtime events fetch only rows at or newer than the last cached message.
+                refreshMessages()
             }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
@@ -476,14 +499,13 @@ fun ChatScreen(
         }
     }
 
-    // Realtime is the primary delivery path. Keep a lightweight foreground-only
-    // refresh as a fallback so messages still appear if a socket event is missed.
-    // This loop is cancelled as soon as the chat leaves the foreground.
+    // Realtime is the primary delivery path. A slower full refresh is retained
+    // as a recovery path for missed events, edits and live-location updates.
     LaunchedEffect(conversationId, appResumed) {
         if (!appResumed) return@LaunchedEffect
         while (true) {
-            delay(5_000L)
-            refreshMessages()
+            delay(30_000L)
+            refreshMessages(fullSync = true, refreshExtras = true)
         }
     }
 
@@ -839,7 +861,7 @@ fun ChatScreen(
                                 showCreatePollDialog = true
                             })
                         }
-                        DropdownMenuItem(text = { Text("רענון הודעות") }, onClick = { menuExpanded = false; refreshMessages() })
+                        DropdownMenuItem(text = { Text("רענון הודעות") }, onClick = { menuExpanded = false; refreshMessages(fullSync = true, refreshExtras = true) })
                     }
                 }
             }
