@@ -30,6 +30,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import org.webrtc.IceCandidate
 
@@ -43,8 +44,8 @@ fun CallsScreen(
     val repository = remember { CallRepository() }
     val scope = rememberCoroutineScope()
     var incoming by remember { mutableStateOf<List<CallSession>>(emptyList()) }
-    val processedSignalIds = remember(active?.id) { mutableSetOf<String>() }
     var active by remember { mutableStateOf<CallSession?>(null) }
+    val processedSignalIds = remember(active?.id) { mutableSetOf<String>() }
     var engine by remember { mutableStateOf<WebRtcCallEngine?>(null) }
     var pendingTarget by remember { mutableStateOf<PublicProfile?>(null) }
     var pendingIncoming by remember { mutableStateOf<CallSession?>(null) }
@@ -88,7 +89,7 @@ fun CallsScreen(
                 override fun onLocalDescription(type: String, sdp: String) {
                     scope.launch {
                         runCatching {
-                            repository.sendSignal(call, type, buildJsonObject { put("sdp", sdp) })
+                            repository.sendSignal(call, type, buildJsonObject { put("sdp", JsonPrimitive(sdp)) })
                         }.onFailure { message = it.message ?: "שליחת פרטי השיחה נכשלה" }
                     }
                 }
@@ -97,8 +98,8 @@ fun CallsScreen(
                         runCatching {
                             repository.sendSignal(call, "ice_candidate", buildJsonObject {
                                 put("sdpMid", candidate.sdpMid)
-                                put("sdpMLineIndex", candidate.sdpMLineIndex)
-                                put("candidate", candidate.sdp)
+                                put("sdpMLineIndex", JsonPrimitive(candidate.sdpMLineIndex))
+                                put("candidate", JsonPrimitive(candidate.sdp))
                             })
                         }.onFailure { message = it.message ?: "שליחת נתוני החיבור נכשלה" }
                     }
