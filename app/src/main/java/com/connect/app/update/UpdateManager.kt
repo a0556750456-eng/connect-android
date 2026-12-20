@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -57,13 +56,17 @@ object UpdateManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !activity.packageManager.canRequestPackageInstalls()
         ) {
-            activity.startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${activity.packageName}")
+            try {
+                activity.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${activity.packageName}")
+                    )
                 )
-            )
-            throw IllegalStateException("יש לאפשר התקנת אפליקציות ממקור זה, ואז לחזור וללחוץ שוב על התקנה")
+            } catch (_: android.content.ActivityNotFoundException) {
+                throw IllegalStateException("לא ניתן לפתוח את הגדרת התקנת האפליקציות. יש להיכנס להגדרות Android ולאפשר ל-Connect התקנה ממקור זה")
+            }
+            throw IllegalStateException("נפתחה הגדרת ההרשאה. יש לאפשר ל-Connect התקנת אפליקציות ממקור זה, לחזור לאפליקציה וללחוץ שוב על התקנה")
         }
 
         val manager = activity.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
